@@ -73,12 +73,17 @@ def load_plugin(uppercase):
 
 def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     pygame.init()
-   
+
+    BG = (144, 201, 120)
     white = (255, 255, 255)
     green = (0, 255, 0)
     blue = (0, 0, 128)
     red = (255, 0, 0)
-    screen = pygame.display.set_mode((2100, 1200))
+    SCREEN_WIDTH = 800
+    SCREEN_HEIGHT = int(SCREEN_WIDTH * 0.8)
+
+    screen = pygame.display.set_mode((SCREEN_HEIGHT, SCREEN_HEIGHT))
+    pygame.display.set_caption('shooter')
     clock = pygame.time.Clock()
     FPS = 60
     GRAVITY = 0.75
@@ -115,8 +120,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     text_rect = render_text.get_rect()
     text_rect.topleft = (10, 10)
 
-    def draw_bg():
-
+    def draw_bg(BG):
+        screen.fll(BG)
+        pygame.draw.line(screen, red, (0, 400), (SCREEN_WIDTH))
 
 
   
@@ -176,7 +182,6 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 running = False
 
         clock.tick(FPS)
-        screen.fill("blue")
         player.draw()
         player.move(moving_left, moving_right)
         screen.blit(render_text, text_rect)
