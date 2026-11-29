@@ -31,10 +31,10 @@ def build_parser():
      analyze.add_argument("-f", "--file", required=True, help="Input file") 
      analyze.add_argument("-v", "--verbose", action="store_true")
      timer_parser = sub.add_parser('timer', help="Game timer")
-     timer_parser.add_argument("-h", "--hours", type=int, required=True, default=0, help="Game timer countup")
+     timer_parser.add_argument("-hr", "--hours", type=int, required=True, default=0, help="Game timer countup")
      timer_parser.add_argument("-m", "--minutes", type=int, required=True, default=0, help="Game timer countup")
      timer_parser.add_argument("-s", "--seconds", type=int, required=True, default=0, help="Game timer countup")
-     timer_parser.add_argument("-m", "--milliseconds", type=int, required=True, default=0, help="Game timer countup")
+     timer_parser.add_argument("-ms", "--milliseconds", type=int, required=True, default=0, help="Game timer countup")
      return parser
 
 def analyze_file(path, verbose=False):
@@ -79,8 +79,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     green = (0, 255, 0)
     blue = (0, 0, 128)
     red = (255, 0, 0)
-    SCREEN_WIDTH = 800
-    SCREEN_HEIGHT = int(SCREEN_WIDTH * 0.8)
+    SCREEN_WIDTH = 1080
+    SCREEN_HEIGHT = 1080
 
     screen = pygame.display.set_mode((SCREEN_HEIGHT, SCREEN_HEIGHT))
     pygame.display.set_caption('shooter')
@@ -93,11 +93,28 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
     moving_left = False
     moving_right = False
+    shoot = False
+    bullet_img = pygame.image.load('objects/bullet.png')
+    class Bullet(pygame.sprite.Sprite):
+        def __init__(self, x, y, direction, scale):
+            pygame.sprite.Sprite.__init__(self)
+            self.speed = 10
+            img = bullet_img
+            self.image = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
+            self.rect = self.image.get_rect()
+            self.rect.center = (x, y)
+            self.direction = direction
+        def update(self):
+            self.rect.x += (self.direction * self.speed)
+            if self.rect.right < 0 or self.rect.right > screen.get_width():
+                self.kill()
+    bullet_group = pygame.sprite.Group()
+
     running = True
     player_pos = pygame.Vector2(screen.get_width() / 2, screen.get_height() /2)
     font = pygame.font.Font('freesansbold.ttf', 12)
     controls_file = 'gametext/controls.txt'
-    start_offset_milliseconds = (hours * 3600000 + minutes * 60000 + seconds) * milliseconds  
+    start_offset_milliseconds = (hours * 3600000 + minutes * 60000 + seconds * 1000 + milliseconds) 
     def get_game_text():
             with open(controls_file, encoding="utf-8") as f:
                 text = load_plugin("uppercase")(f.read())
@@ -120,9 +137,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     text_rect = render_text.get_rect()
     text_rect.topleft = (10, 10)
 
-    def draw_bg(BG):
-        screen.fll(BG)
-        pygame.draw.line(screen, red, (0, 400), (SCREEN_WIDTH))
+    def draw_bg():
+        screen.fill(BG)
+        pygame.draw.line(screen, red, (0, 500), (SCREEN_WIDTH, 500))
 
 
   
@@ -132,14 +149,26 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.alive = True
             self.char_type = char_type   
             self.speed = speed
+            self.shoot_cooldown = 0 
             self.direction = 1
             self.jump = False
+            self.in_air = True
             self.flip = False
             img = pygame.image.load(f'{self.char_type}/idle/player_character_idle.png')
             self.img = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
             self.rect = self.img.get_rect()
             self.rect.center = (x, y)
             self.vel_y = 0
+
+        def update(self):
+            self.draw()
+            if self.shoot_cooldown > 0:
+                self.shoot_cooldown -= 1
+
+
+
+
+
         def move(self, moving_left, moving_right):
             dx = 0
             dy = 0
@@ -154,19 +183,28 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.flip = False
                 self.direction = 1
 
-            if self.jump == True:
+            if self.jump and not self.in_air:
                 self.vel_y = -11
                 self.jump = False
-
+                self.in_air = True
+            else:
+                self.jump = False
             self.vel_y += GRAVITY
             if self.vel_y > 10:
-                self.vel_y
+                self.vel_y = 10
             dy += self.vel_y
+
+            if self.rect.bottom + dy >500:
+                dy = 500 - self.rect.bottom
+                self.in_air = False
 
             self.rect.x += dx
             self.rect.y += dy
-
-
+        def shoot(self):
+            if self.shoot_cooldown == 0:
+                self.shoot_cooldown = 20
+                bullet = Bullet( self.rect.centerx + (0.6 *self.rect.size[0]) * self.direction, self.rect.centery, self.direction, scale=5.0)
+                bullet_group.add(bullet)
 
         def draw(self):
             screen.blit(pygame.transform.flip(self.img, self.flip, False), self.rect)
@@ -182,7 +220,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 running = False
 
         clock.tick(FPS)
-        player.draw()
+        draw_bg()
+        player.update()
         player.move(moving_left, moving_right)
         screen.blit(render_text, text_rect)
         timer_text = get_game_time()
@@ -191,14 +230,23 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         timer_rect.topleft = (10,35)
         screen.blit(render_timer, timer_rect)
 
-       
+        bullet_group.update()
+        bullet_group.draw(screen)
+
+        if player.alive:
+            if shoot:
+                player.shoot()
 
 
 
         keys = pygame.key.get_pressed()
         if keys[pygame.K_ESCAPE]:
             running = False
-        if keys[pygame.K_SPACE] and player.alive:
+        if keys[pygame.K_SPACE]:
+            shoot = True
+        else: 
+            shoot = False
+        if keys[pygame.K_w] and player.alive:
             player.jump = True
         if keys[pygame.K_a]:
             moving_left = True
