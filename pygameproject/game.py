@@ -82,7 +82,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     SCREEN_WIDTH = 1080
     SCREEN_HEIGHT = 1080
 
-    screen = pygame.display.set_mode((SCREEN_HEIGHT, SCREEN_HEIGHT))
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption('shooter')
     clock = pygame.time.Clock()
     FPS = 60
@@ -210,7 +210,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             screen.blit(pygame.transform.flip(self.img, self.flip, False), self.rect)
 
     player = Soldier('player', 200, 200, 3, 5)
-
+    last_fps_log = 0.0
 
 
 
@@ -219,7 +219,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             if event.type == pygame.QUIT:
                 running = False
 
+        now = time.monotonic()
         clock.tick(FPS)
+        actual_fps = clock.get_fps()
+        if 0 < actual_fps < 55 and now - last_fps_log >= 1.0:
+            print(f"FPS drop: {actual_fps:.1f} | bullets: {len(bullet_group)}")
+            last_fps_log = now
         draw_bg()
         player.update()
         player.move(moving_left, moving_right)
@@ -240,6 +245,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
 
         keys = pygame.key.get_pressed()
+        if keys[pygame.K_f]:
+            time.sleep(0.025)
         if keys[pygame.K_ESCAPE]:
             running = False
         if keys[pygame.K_SPACE]:
@@ -266,7 +273,7 @@ def main():
     if len(sys.argv)>1:
         args = build_parser().parse_args()
         if args.command == "timer":
-            run_game(hours=args.hours, minutes=args.minutes, second=args.seconds, milliseconds=args.milliseconds)
+            run_game(hours=args.hours, minutes=args.minutes, seconds=args.seconds, milliseconds=args.milliseconds)
         if args.command == "analyze":
             text = safe_read(args.file)
             if text is None:
@@ -276,4 +283,4 @@ def main():
     else:
         run_game()
 if __name__=="__main__":
-     main()
+    main()
