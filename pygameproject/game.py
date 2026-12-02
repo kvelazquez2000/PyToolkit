@@ -154,6 +154,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.jump = False
             self.in_air = True
             self.flip = False
+            self.animation_list = []
+            self.index = 0
+            for i in range(1);
             img = pygame.image.load(f'{self.char_type}/player_animations/player_idle_.png')
             self.img = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
             self.rect = self.img.get_rect()
