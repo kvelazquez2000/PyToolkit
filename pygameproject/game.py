@@ -144,6 +144,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.alive = True
             self.char_type = char_type   
             self.speed = speed
+            self.attack = False
+            self.crouch = False
+            self.stab = False
             self.shoot_cooldown = 0 
             self.direction = 1
             self.jump = False
@@ -153,10 +156,10 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.action = 0
             self.animation_list = []
             self.update_time = pygame.time.get_ticks()
-            animation_types = ['idle', 'walk', 'jump']
+            animation_types = ['idle', 'walk', 'jump', 'death', 'attack', 'crouch', 'stab']
             for animation in animation_types:
                 temp_list = []
-                sprite_sheet = pygame.image.load(f'{self.char_type}/player_animations/{animation}/player_{animation}.png').convert_alpha()
+                sprite_sheet = pygame.image.load(f'{self.char_type}/{self.char_type}_animations/{animation}/player_{animation}.png').convert_alpha()
                 sheet = SpriteSheet(sprite_sheet)
                 num_frames = max(1, sprite_sheet.get_width() // 64)
                 for i in range(num_frames):
@@ -171,37 +174,20 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         
 
         def update_animation(self):
-            ANIMATION_COOLDOWN = 100
-
-            if not self.animation_list:
-                return
-
-            if self.action >= len (self.animation_list):
-                self.action = 0
-                return
-
-            frames = self.animation_list[self.action]
-            if not frames:
-                return
-
-
-
-           
+            cooldowns = { 0:100, 1:100, 2:100, 4:180,}
+            ANIMATION_COOLDOWN = cooldowns.get(self.action, 100)
+            self.image = self.animation_list[self.action][self.frame_index]
             if pygame.time.get_ticks() - self.update_time > ANIMATION_COOLDOWN:
                 self.update_time = pygame.time.get_ticks()
+                self.frame_index +=1
+            if self.frame_index >= len(self.animation_list[self.action]):
                 if self.action == 2:
-                    if self.frame_index < len(frames) -1:
-                        self.frame_index += 1
+                    self.frame_index = len(self.animation_list[self.action]) -1
                 else:
-                    self.frame_index +=1
-                    if self.frame_index >= len(frames):
-                        self.frame_index = 0
-
-            if self.frame_index >= len(frames):
-                self.frame_index = 0
-
-            self.image = frames[self.frame_index]
+                    self.frame_index = 0
             
+
+    
 
         def update_action(self, new_action):
             if new_action != self.action:
@@ -254,7 +240,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         def shoot(self):
             if self.shoot_cooldown == 0:
                 self.shoot_cooldown = 20
-                bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery -10, self.direction, scale=5.0)
+                y_offset = 25 if self.crouch else -10
+                bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0)
                 bullet_group.add(bullet)
 
         def draw(self):
@@ -281,6 +268,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         if player.alive:
             if player.in_air:
                 player.update_action(2)
+            elif player.stab:
+                player.update_action(6)
+            elif player.attack:
+                player.update_action(4)
+            elif player.crouch:
+                player.update_action(5)
             elif moving_left or moving_right:
                 player.update_action(1)
             else:
@@ -293,7 +286,6 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         timer_rect = render_timer.get_rect()
         timer_rect.topleft = (10,35)
         screen.blit(render_timer, timer_rect)
-        player.update_animation()
         bullet_group.update()
         bullet_group.draw(screen)
 
@@ -304,7 +296,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
 
         keys = pygame.key.get_pressed()
-        if keys[pygame.K_f]:
+        if keys[pygame.K_e]:
             time.sleep(0.025)
         if keys[pygame.K_ESCAPE]:
             running = False
@@ -312,17 +304,17 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             shoot = True
         else: 
             shoot = False
+        player.crouch = keys[pygame.K_s]
+        player.attack = keys[pygame.K_f]
+        player.stab = keys[pygame.K_f] and player.crouch
         if keys[pygame.K_w] and player.alive:
             player.jump = True
-        if keys[pygame.K_a]:
-            moving_left = True
-        else:
+        if player.attack or player.stab:
             moving_left = False
-        if keys[pygame.K_d]:
-            moving_right = True
-        else:
             moving_right = False
-
+        else:
+            moving_left = keys[pygame.K_a]
+            moving_right = keys[pygame.K_d]
         
         pygame.display.update()
 
