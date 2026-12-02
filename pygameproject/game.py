@@ -52,19 +52,13 @@ def safe_read(path):
         print(f"Error: File '{path}' not found.")
         return None
 
-def load_plugin(uppercase):
-        module = importlib.import_module(f"pygameproject.plugins.{uppercase}")
-        return module.apply
+def load_plugin(uppercase, spritesheet=None):
+    module1 = importlib.import_module(f"pygameproject.plugins.{uppercase}")
+    if spritesheet is None:
+        return module1.apply
+    module2 = importlib.import_module(f"pygameproject.plugins.{spritesheet}")
+    return module1.apply, module2.SpriteSheet
 
-#def get_game_timer(seconds):
-    #start_time = time.monotonic()
-    #while True:
-        elapsed = int(time.monotonic() - start_time)
-        if elapsed >= seconds:
-            print(seconds)
-            #break
-        print(elapsed)
-        time.sleep(1)
 
 #def get_player_kills():
 
@@ -94,7 +88,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     moving_left = False
     moving_right = False
     shoot = False
-    bullet_img = pygame.image.load('objects/bullet.png')
+    bullet_img = pygame.image.load('objects/bullet.png').convert_alpha()
     class Bullet(pygame.sprite.Sprite):
         def __init__(self, x, y, direction, scale):
             pygame.sprite.Sprite.__init__(self)
@@ -111,6 +105,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     bullet_group = pygame.sprite.Group()
 
     running = True
+    _,SpriteSheet = load_plugin("uppercase", "spritesheet")
     player_pos = pygame.Vector2(screen.get_width() / 2, screen.get_height() /2)
     font = pygame.font.Font('freesansbold.ttf', 12)
     controls_file = 'gametext/controls.txt'
@@ -154,16 +149,69 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.jump = False
             self.in_air = True
             self.flip = False
+            self.frame_index = 0
+            self.action = 0
             self.animation_list = []
-            self.index = 0
-            for i in range(1);
-            img = pygame.image.load(f'{self.char_type}/player_animations/player_idle_.png')
-            self.img = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
-            self.rect = self.img.get_rect()
+            self.update_time = pygame.time.get_ticks()
+            animation_types = ['idle', 'walk', 'jump']
+            for animation in animation_types:
+                temp_list = []
+                sprite_sheet = pygame.image.load(f'{self.char_type}/player_animations/{animation}/player_{animation}.png').convert_alpha()
+                sheet = SpriteSheet(sprite_sheet)
+                num_frames = max(1, sprite_sheet.get_width() // 64)
+                for i in range(num_frames):
+                    temp_list.append(sheet.get_image(i, 64, 64, 3, BG))
+                self.animation_list.append(temp_list)
+
+            self.image = self.animation_list[self.action][self.frame_index]
+            self.rect = self.image.get_rect()
             self.rect.center = (x, y)
             self.vel_y = 0
 
+        
+
+        def update_animation(self):
+            ANIMATION_COOLDOWN = 100
+
+            if not self.animation_list:
+                return
+
+            if self.action >= len (self.animation_list):
+                self.action = 0
+                return
+
+            frames = self.animation_list[self.action]
+            if not frames:
+                return
+
+
+
+           
+            if pygame.time.get_ticks() - self.update_time > ANIMATION_COOLDOWN:
+                self.update_time = pygame.time.get_ticks()
+                if self.action == 2:
+                    if self.frame_index < len(frames) -1:
+                        self.frame_index += 1
+                else:
+                    self.frame_index +=1
+                    if self.frame_index >= len(frames):
+                        self.frame_index = 0
+
+            if self.frame_index >= len(frames):
+                self.frame_index = 0
+
+            self.image = frames[self.frame_index]
+            
+
+        def update_action(self, new_action):
+            if new_action != self.action:
+                self.action = new_action
+                self.frame_index = 0
+                self.update_time = pygame.time.get_ticks()
+       
+
         def update(self):
+            self.update_animation()
             self.draw()
             if self.shoot_cooldown > 0:
                 self.shoot_cooldown -= 1
@@ -210,7 +258,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 bullet_group.add(bullet)
 
         def draw(self):
-            screen.blit(pygame.transform.flip(self.img, self.flip, False), self.rect)
+            screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
 
     player = Soldier('player', 200, 200, 3, 5)
     last_fps_log = 0.0
@@ -230,6 +278,14 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             last_fps_log = now
         draw_bg()
         player.update()
+        if player.alive:
+            if player.in_air:
+                player.update_action(2)
+            elif moving_left or moving_right:
+                player.update_action(1)
+            else:
+                player.update_action(0)
+    
         player.move(moving_left, moving_right)
         screen.blit(render_text, text_rect)
         timer_text = get_game_time()
@@ -237,7 +293,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         timer_rect = render_timer.get_rect()
         timer_rect.topleft = (10,35)
         screen.blit(render_timer, timer_rect)
-
+        player.update_animation()
         bullet_group.update()
         bullet_group.draw(screen)
 
