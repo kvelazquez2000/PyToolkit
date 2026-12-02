@@ -181,7 +181,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.update_time = pygame.time.get_ticks()
                 self.frame_index +=1
             if self.frame_index >= len(self.animation_list[self.action]):
-                if self.action == 2:
+                if self.action == 2 and 4:
                     self.frame_index = len(self.animation_list[self.action]) -1
                 else:
                     self.frame_index = 0
