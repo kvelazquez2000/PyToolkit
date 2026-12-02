@@ -154,7 +154,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.jump = False
             self.in_air = True
             self.flip = False
-            img = pygame.image.load(f'{self.char_type}/idle/player_character_idle.png')
+            img = pygame.image.load(f'{self.char_type}/player_animations/player_idle_.png')
             self.img = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
             self.rect = self.img.get_rect()
             self.rect.center = (x, y)
@@ -203,7 +203,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         def shoot(self):
             if self.shoot_cooldown == 0:
                 self.shoot_cooldown = 20
-                bullet = Bullet( self.rect.centerx + (0.6 *self.rect.size[0]) * self.direction, self.rect.centery, self.direction, scale=5.0)
+                bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery -10, self.direction, scale=5.0)
                 bullet_group.add(bullet)
 
         def draw(self):
