@@ -102,6 +102,11 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.rect.x += (self.direction * self.speed)
             if self.rect.right < 0 or self.rect.right > screen.get_width():
                 self.kill()
+            if pygame.sprite.spritecollide(player, bullet_group, False):
+                if player.alive:
+                    player.heatlh -= 5
+                    self.kill()
+
     bullet_group = pygame.sprite.Group()
 
     running = True
@@ -139,15 +144,19 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
   
     class Soldier(pygame.sprite.Sprite):
-        def __init__(self, char_type, x, y, scale, speed):
+        def __init__(self, char_type, x, y, scale, speed, ammo):
             pygame.sprite.Sprite.__init__(self)
             self.alive = True
             self.char_type = char_type   
             self.speed = speed
+            self.ammo = ammo
+            self.start_ammo = ammo
             self.attack = False
             self.crouch = False
             self.stab = False
             self.shoot_cooldown = 0 
+            self.health = 100
+            self.max_health = self.health
             self.direction = 1
             self.jump = False
             self.in_air = True
@@ -238,16 +247,17 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.rect.x += dx
             self.rect.y += dy
         def shoot(self):
-            if self.shoot_cooldown == 0:
+            if self.shoot_cooldown == 0 and self.ammo > 0:
                 self.shoot_cooldown = 20
-                y_offset = 25 if self.crouch else -10
+                y_offset = 10 if self.crouch else -20
                 bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0)
                 bullet_group.add(bullet)
+                self.ammo -= 1
 
         def draw(self):
             screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
 
-    player = Soldier('player', 200, 200, 3, 5)
+    player = Soldier('player', 200, 200, 3, 5, 5)
     last_fps_log = 0.0
 
 
@@ -309,7 +319,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         player.stab = keys[pygame.K_f] and player.crouch
         if keys[pygame.K_w] and player.alive:
             player.jump = True
-        if player.attack or player.stab:
+        if player.attack or player.crouch:
             moving_left = False
             moving_right = False
         else:
