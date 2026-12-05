@@ -1,7 +1,8 @@
 CREATE TABLE Employee(
 	employee_ID INT AUTO_INCREMENT,
 	employee_fname VARCHAR(15),
-	employee_lname VARCHAR(15),
+    employee_lname VARCHAR(15)
+    employee_role VARCHAR(50),
     employess_email VARCHAR(100),
     employee_number VARCHAR(8),
     hire_date DATETIME,
@@ -29,7 +30,7 @@ CREATE TABLE Device(
     device_ID INT AUTO_INCREMENT,
     device_type VARCHAR(50),
     device_names VARCHAR(50),
-    device_s/n VARCHAR(50),
+    device_s_n VARCHAR(50),
     device_intake_condition VARCHAR(100),
     PRIMARY KEY (device_ID)
 
@@ -38,17 +39,200 @@ CREATE TABLE Device(
   
 CREATE TABLE Part(
     part_Id INT AUTO_INCREMENT,
-    part_sku VARCHAR(50)
-    part_name VARCHAR(50)
-    part_unit_cost FLOAT 
+    part_sku VARCHAR(50),
+    part_name VARCHAR(50),
+    part_unit_cost FLOAT, 
     PRIMARY KEY (part_Id)
 
     
-):
+);
 
 
-CREATE TABLE(
+CREATE TABLE Vender(
+    vender_ID INT AUTO_INCREMENT,
+    vender_name VARCHAR(50),
+    Vender_address VARCHAR(100),
+    vender_city VARCHAR(50),
+    vender_state VARCHAR(2),
+    vender_zip int(5),
+    vender_number VARCHAR(12),
+    vender_email VARCHAR(100),
+    vender_account VARCHAR(50),
+    PRIMARY KEY (vender_ID)
+
     
 
 
-):
+);
+CREATE TABLE Receipt(
+    receipt_number INT AUTO_INCREMENT,
+    item_number INT,
+    receipt_part_ID INT,
+    item_qty INT,
+    receipt_vender_ID INT,
+    item_unit_cost FLOAT,
+    item_ext_cost FLOAT,
+    PRIMARY KEY (receipt_number)
+
+
+);
+
+CREATE TABLE Ticket(
+    ticket_number INT AUTO_INCREMENT,
+    ticket_status VARCHAR(20),
+    ticket_customer_ID INT,
+    ticket_device_ID INT,
+    ticket_employee_ID INT,
+    ticket_labor FLOAT,
+    ticket_created DATETIME,
+    ticket_issue VARCHAR(100),
+    PRIMARY KEY (ticket_number)
+);
+
+CREATE TABLE Invoice(
+    invoice_number INT AUTO_INCREMENT,
+    invoice_date DATETIME,
+    invoice_customer_ID INT,
+    invoice_ticket_number INT,
+    invoice_device_ID INT,
+    invoice_total FLOAT,
+    invoice_paid FLOAT,
+    invoice_balance FLOAT,
+    PRIMARY KEY (invoice_number)
+);
+
+CREATE TABLE Payment(
+    pay_number INT AUTO_INCREMENT,
+    pay_date DATETIME,
+    pay_invoice_number INT,
+    pay_customer_ID INT,
+    pay_ticket_number INT,
+    pay_method VARCHAR(20),
+    pay_amount FLOAT,
+    PRIMARY KEY(pay_number)
+
+
+);
+
+CREATE TABLE Part_Quantity(
+    PQ_ticket_number INT,
+    PQ_part_ID INT,
+    qty_on_tickets INT
+    
+);
+
+
+ALTER TABLE Receipt
+ADD CONSTRAINT fk_receipt_part_ID
+FOREIGN KEY (receipt_part_ID)
+REFERENCES Part(part_Id);
+
+
+ALTER TABLE Receipt
+ADD CONSTRAINT fk_receipt_vender_ID
+FOREIGN KEY (receipt_vender_ID)
+REFERENCES Vender(vender_ID);
+
+
+ALTER TABLE Ticket
+ADD CONSTRAINT fk_ticket_customer_ID
+FOREIGN KEY (ticket_customer_ID)
+REFERENCES Customer(customer_ID);
+
+
+ALTER TABLE Ticket
+ADD CONSTRAINT fk_ticket_device_ID
+FOREIGN KEY (ticket_device_ID)
+REFERENCES Device(device_ID);
+
+ALTER TABLE Ticket
+ADD CONSTRAINT fk_ticket_employee_ID
+FOREIGN KEY (ticket_employee_ID)
+REFERENCES Employee(employee_ID);
+
+ALTER TABLE Invoice
+ADD CONSTRAINT fk_invoice_customer_ID
+FOREIGN KEY (invoice_customer_ID)
+REFERENCES Customer(customer_ID);
+
+ALTER TABLE Invoice
+ADD CONSTRAINT fk_invoice_ticket_number
+FOREIGN KEY (invoice_ticket_number)
+REFERENCES Ticket(ticket_number);
+
+ALTER TABLE Invoice
+ADD CONSTRAINT fk_invoice_device_ID
+FOREIGN KEY (invoice_device_ID)
+REFERENCES Device(device_ID);
+
+ALTER TABLE Payment
+ADD CONSTRAINT fk_pay_invoice_number
+FOREIGN KEY (pay_invoice_number)
+REFERENCES Invoice(invoice_number);
+
+ALTER TABLE Payment
+ADD CONSTRAINT fk_pay_customer_ID
+FOREIGN KEY (pay_customer_ID)
+REFERENCES Customer(customer_ID);
+
+ALTER TABLE Payment
+ADD CONSTRAINT fk_pay_ticket_number
+FOREIGN KEY (pay_ticket_number)
+REFERENCES Ticket(ticket_number);
+
+ALTER TABLE Part_Quantity
+ADD CONSTRAINT fk_PQ_ticket_number
+FOREIGN KEY (PQ_ticket_number)
+REFERENCES Ticket(ticket_number);
+
+ALTER TABLE Part_Quantity
+ADD CONSTRAINT fk_PQ_part_ID
+FOREIGN KEY (PQ_part_ID)
+REFERENCES Part(part_Id);
+
+INSERT INTO `Employee`(
+    `employee_ID`,
+    `employee_fname`,
+    `employee_lname`,
+    `employess_email`,
+    `employee_number`,
+    `hire_date`
+)
+VALUES(1, 'Alex', 'Kim', 'Front Desk', 'alex.kim@zombiepc.example', '555-2003', '2024-08-20'),( 2, 'Jordan', 'Lee', 'Senior Technician', 'jordan.lee@zombiepc.example', '555-2004', '2021-02-22'),(3, 'Dana', 'Okonkwo', 'Shop Manager', 'dana.okonkwo@zombiepc.example', '555-2000', '2020-06-01'),(4, 'Sara', 'Nguyen', 'Technician', 'sara.nguyen@zombiepc.example', '555-2002', '2023-01-16'),(5, 'Mike', 'Rivera', 'Technician', 'mike.rivera@zombiepc.example', '555-2001', '2022-04-10');
+
+INSERT INTO `Employee`(`employee_ID`, `employee_fname`, `employee_lname`, `employee_role`, `employess_email`, `employee_number`, `hire_date`) 
+VALUES(1, 'Alex', 'Kim', 'Front Desk', 'alex.kim@zombiepc.example', '555-2003', '2024-08-20'),( 2, 'Jordan', 'Lee', 'Senior Technician', 'jordan.lee@zombiepc.example', '555-2004', '2021-02-22'),(3, 'Dana', 'Okonkwo', 'Shop Manager', 'dana.okonkwo@zombiepc.example', '555-2000', '2020-06-01'),(4, 'Sara', 'Nguyen', 'Technician', 'sara.nguyen@zombiepc.example', '555-2002', '2023-01-16'),(5, 'Mike', 'Rivera', 'Technician', 'mike.rivera@zombiepc.example', '555-2001', '2022-04-10');
+
+INSERT INTO `Customer`(
+    `customer_ID`,
+    `customer_fname`,
+    `customer_lname`,
+    `customer_number`,
+    `customer_email`,
+    `customer_address`,
+    `customer_city`,
+    `customer_state`,
+    `customer_zip`
+)
+VALUES(1, 'John', 'Doe', '555-0101', 'john.doe@email.com', '100 Main St', 'Springfield', 'IL', 62701),(2, 'Jane', 'Smith', '555-0102', 'jane@smithconsulting.com', '42 Oak Ave', 'Springfield', 'IL', 62702),(3, 'Carlos', 'Mendez', '555 -0103', 'cmendez@email.com', '88 River Rd', 'Chatham', 'IL', 62629),(4, 'Priya', 'Patel', '555-0105', 'priya.patel@email.com', '15 Maple Dr', 'Rochester', 'IL', 62563),(5, 'Robert', 'Chen', '555-0106', 'rchen@email.com', '2200 W Lawrence Ave', 'Springfield', 'IL', 62704),(6, 'Emily', 'Nguyen', '555-0108', 'emily.n@gmail.com', '7 Birch LN', 'Sherman', 'IL', 62684),(7, 'Marcus', 'Webb', '555-0109', 'marcus.webb@email.com', '3 Industrial Pkwy', 'Springfield', 'IL', 62703),(8, 'Linda', 'Ortiz', '555-0111', 'linda.ortiz@email.com', '450 S Grand Ave W', 'Springfield', 'IL', 62703);
+INSERT INTO `Device`(
+    `device_ID`,
+    `device_type`,
+    `device_names`,
+    `device_s_n`,
+    `device_intake_condition`
+)
+VALUES(1, 'Laptop', 'Dell XPS 13 9310', 'DELL-SN8X7Q2', 'Light wear on palm rest; LCD shows vertical lines.'),(9, 'Monitor', 'Acer Nitro VG240Y', 'ACER-MON-2291', 'No dead pixels noted; flicker when cold.'),(2, 'Desktop', 'HP Pavilion TP01 2xxx', '5CD1234ABR', 'Dusty vents; boots to desktop in 4+ minutes.'),(3, 'Laptop', 'Lenovo ThinkPad T14 Gen 2', 'PF2XYZ9A', 'Keyboard OK; customer reports random restarts and pop-ups.'),(4, 'Desktop', 'Custom Gaming tower (RTX build)', 'CHASSIS-SN GAM77', 'PSU fan grinding; occasional shutdown under load.'),(10, 'Laptop', 'ASUS ROG Strix G15', 'J8N0CVB123456', 'Thermal throttling in games; fans loud at idle.'),(5, 'Laptop', 'Apple MacBook Air (M1, 2020)', 'F5GKL2N4C6', 'Battery cycle count high; holds ~2 hours charge.'),(6, 'Tablet', 'Apple iPad (9th gen)', 'DMPLQ9X2K4', 'Cracked glass corner; touch OK.'),(7, 'Laptop', 'Microsoft Surface Pro 8', '0A1B2C3D4E5F6789', 'Kickstand loose; Type Cover included.'),(8, 'Desktop', 'Dell OptiPlex 7090', 'DELL-OPT-88ZZ', 'Clicking hard drive noise; SMART warning in BIOS.'); 
+INSERT INTO `Part`(`part_Id`, `part_sku`, `part_name`, `part_unit_cost`) VALUES (5, 'BAT-MBA-M1', 'MacBook Air M1 battery (OEM-quality)', 129.00),(7, 'FAN-120MM-PWM3', '120mm PWM case fan (3-pack)', 24.00),(10, 'HDD-1TB-7200', '1TB 7200RPM 3.5 inch HDD', 54.00),(6, 'KB-LOG-MK270', 'Logitech MK270 wireless keyboard', 49.99),(4, 'PSU-650-BRONZE', '650W 80+ Bronze ATX PSU', 74.99),(3, 'RAM-DDR4-16-SOD', '16GB DDR4-3200 SODIMM', 45.00),(1, 'SCR-DELL-13-FHD', 'LCD panel assembly 13.3 inch FHD (Dell XPS class)', 120.00),(2, 'SSD-500-SATA', '500GB 2.5 inch SATA SSD (major brand)', 80.00),(9, 'THM-PASTE-5G', 'Thermal compound 5g tube', 9.99),(8, 'WIFI-USB-AC1300', ' USB Wi-Fi AC1300 adapter', 29.99) 
+INSERT INTO `Vender`(`vender_ID`, `vender_name`, `Vender_address`, `vender_city`, `vender_state`, `vender_zip`, `vender_number`, `vender_email`, `vender_account`) VALUES (1, 'Ingram Micro Distribution', '1 Ingram Way', 'Buffalo', 'NY', 14221, '800-456-8000', 'support@ingrammicro.example', 'IM-77821'),(2, 'D&H Distributing', '100 D&H Dr', 'Harrisburg', 'PA', 17110, '800-340-1001', 'orders@dandh.example', 'DH-ZPR-009'),(3, 'MobileSentrix Inc.', '200 Repair Blvd', 'Elk Grove Village', 'IL', 60007, '888-555-0142', 'wholesale@mobilesentrix.example', 'MSX-44102'),(4, 'Amazon Business (parts)', 'online', 'Seattle', 'WA', '206-266-1000', '', 'biz@amazon.example', 'AMZ-BIZ-8821'); 
+INSERT INTO `Vender`(`vender_ID`, `vender_name`, `Vender_address`, `vender_city`, `vender_state`, `vender_zip`, `vender_number`, `vender_email`, `vender_account`) VALUES (1, 'Ingram Micro Distribution', '1 Ingram Way', 'Buffalo', 'NY', 14221, '800-456-8000', 'support@ingrammicro.example', 'IM-77821'),(2, 'D&H Distributing', '100 D&H Dr', 'Harrisburg', 'PA', 17110, '800-340-1001', 'orders@dandh.example', 'DH-ZPR-009'),(3, 'MobileSentrix Inc.', '200 Repair Blvd', 'Elk Grove Village', 'IL', 60007, '888-555-0142', 'wholesale@mobilesentrix.example', 'MSX-44102'),(4, 'Amazon Business (parts)', 'online', 'Seattle', 'WA', NULL, '206-266-1000', 'biz@amazon.example', 'AMZ-BIZ-8821'); 
+INSERT INTO `Receipt`(`receipt_number`, `item_number`, `receipt_part_ID`, `item_qty`, `receipt_vender_ID`, `item_unit_cost`, `item_ext_cost`) VALUES (1,1,2,10,1,72.50,725.00),(1,2,3,8,1,42.00,336.00),(2,1,4,4,2,68.00,272.00),(2,2,10,6,2,48.00,288.00),(3,1,5,3,3,118.00,354.00),(3,2,9,20,3,7.50,150.00),(4,1,7,5,4,21.00,105.00),(4,2,8,12,4,24.00,288.00); 
+
+
+
+
+
+
+
+
+
