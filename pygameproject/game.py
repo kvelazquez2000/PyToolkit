@@ -90,9 +90,10 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     shoot = False
     bullet_img = pygame.image.load('objects/bullet.png').convert_alpha()
     class Bullet(pygame.sprite.Sprite):
-        def __init__(self, x, y, direction, scale):
+        def __init__(self, x, y, direction, scale, owner):
             pygame.sprite.Sprite.__init__(self)
             self.speed = 10
+            self.owner = owner
             img = bullet_img
             self.image = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
             self.rect = self.image.get_rect()
@@ -102,9 +103,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.rect.x += (self.direction * self.speed)
             if self.rect.right < 0 or self.rect.right > screen.get_width():
                 self.kill()
-            if pygame.sprite.spritecollide(player, bullet_group, False):
+            if self.owner != player and pygame.sprite.collide_rect(self, player):
                 if player.alive:
-                    player.heatlh -= 5
+                    player.health -= 5
                     self.kill()
 
     bullet_group = pygame.sprite.Group()
@@ -190,7 +191,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.update_time = pygame.time.get_ticks()
                 self.frame_index +=1
             if self.frame_index >= len(self.animation_list[self.action]):
-                if self.action == 2 and 4:
+                if self.action == 2 or 3 or 4:
                     self.frame_index = len(self.animation_list[self.action]) -1
                 else:
                     self.frame_index = 0
@@ -203,9 +204,16 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.action = new_action
                 self.frame_index = 0
                 self.update_time = pygame.time.get_ticks()
-       
+
+        def check_alive(self):
+            if self.health <= 0:
+                self.health = 0
+                self.speed = 0
+                self.alive = False
+                self.update_animation(3)
 
         def update(self):
+            self.check_alive()
             self.update_animation()
             self.draw()
             if self.shoot_cooldown > 0:
@@ -250,14 +258,14 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             if self.shoot_cooldown == 0 and self.ammo > 0:
                 self.shoot_cooldown = 20
                 y_offset = 10 if self.crouch else -20
-                bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0)
+                bullet = Bullet( self.rect.centerx + (0.6*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0, owner=self)
                 bullet_group.add(bullet)
                 self.ammo -= 1
 
         def draw(self):
             screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
 
-    player = Soldier('player', 200, 200, 3, 5, 5)
+    player = Soldier('player', 200, 200, 3, 5, 10)
     last_fps_log = 0.0
 
 
