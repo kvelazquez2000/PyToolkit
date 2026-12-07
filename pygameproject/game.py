@@ -90,8 +90,28 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     shoot = False
     bomb = False
     bomb_thrown = False
-    bullet_img = pygame.image.load('objects/bullet.png').convert_alpha()
+    bullet_img = pygame.image.load('objects/bullet/bullet.png').convert_alpha()
     bomb_img = pygame.image.load('objects/bomb/bomb.png').convert_alpha()
+    health_box_img = 
+    bomb_box_img =
+    ammo_box_img =
+ 
+    class Item(pygame.sprite.Sprite):
+            def __init__(self, item_type, x, y):
+                pygame.sprite.Sprite.__init__(self)
+                self.item_type = item_type
+                self.image = item[self.item_type]
+                self.rect.midtop = (x + 10 //2, y + (10 - self.image.get_height()))
+
+
+
+
+
+
+
+
+
+
     class Bullet(pygame.sprite.Sprite):
         def __init__(self, x, y, direction, scale, owner):
             pygame.sprite.Sprite.__init__(self)
@@ -150,9 +170,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 explosion = Explosion(self.rect.centerx, self.rect.centery, 3)
                 explosion_group.add(explosion)
 
-                if abs(self.rect.centerx - player.rect.centerx) < 100 * 2 and \
+                if abs(self.rect.centerx - player.rect.centerx) < 10 * 2 and \
                     abs(self.rect.centery - player.rect.centery) < 100 * 2:
-                    player.health -= 50
+                    player.health -= 100
 
     class Explosion(pygame.sprite.Sprite):
             def __init__(self, x, y, scale):
