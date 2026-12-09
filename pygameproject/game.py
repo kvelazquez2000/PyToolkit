@@ -15,6 +15,7 @@ from functools import lru_cache, partial, update_wrapper, wraps
 from itertools import groupby, combinations
 from collections.abc import Iterator
 
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(BASE_DIR)
 os.chdir(BASE_DIR)
@@ -75,7 +76,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     red = (255, 0, 0)
     SCREEN_WIDTH = 1080
     SCREEN_HEIGHT = 1080
-
+    hud_font = pygame.font.Font("freesansbold.ttf", 16)
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption('shooter')
     clock = pygame.time.Clock()
@@ -88,6 +89,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     moving_left = False
     moving_right = False
     shoot = False
+    shoot_release = True
+    jump_release = True
     bomb = False
     bomb_thrown = False
     raw_bullet = pygame.image.load('objects/bullet/bullet.png').convert_alpha()
@@ -101,6 +104,11 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         'ammo' : ammo_box_img,
         'bomb' : bomb_box_img          
     }
+
+    def draw_text(text, hud_font, text_col, x, y):
+        img = hud_font.render(text, True, text_col)
+        screen.blit(img, (x, y))
+
  
     class ItemBox(pygame.sprite.Sprite):
             def __init__(self, item_type, x, y, scale):
@@ -109,7 +117,19 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 img = item_boxes[self.item_type]  
                 self.image = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
                 self.rect = self.image.get_rect()
-                self.rect.midbottom = (x + 10 //2, y + (10 - self.image.get_height()))
+                self.rect.midbottom = (x, y)
+
+            def update(self):
+                if self.rect.colliderect(player.hitbox):
+                    if self.item_type == 'health':
+                        player.health += 50
+                        if player.health > 200:
+                            player.health = 200    
+                    elif self.item_type == 'ammo':
+                        player.ammo += 25
+                    elif self.item_type == 'bomb':
+                        player.bomb += 5
+                    self.kill()
 
     class Bullet(pygame.sprite.Sprite):
         def __init__(self, x, y, direction, scale, owner):
@@ -129,10 +149,11 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 if player.alive:
                     player.health -= 25
                     self.kill()
-            if self.owner != enemy and self.rect.colliderect(enemy.hitbox):
-                if enemy.alive:
-                    enemy.health -= 25
-                    self.kill()
+            for enemy in enemy_group:
+                if self.owner != enemy and self.rect.colliderect(enemy.hitbox):
+                    if enemy.alive:
+                        enemy.health -= 25
+                        self.kill()
             
 
 
@@ -174,10 +195,20 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.kill()
                 explosion = Explosion(self.rect.centerx, self.rect.centery)
                 explosion_group.add(explosion)
-
+            
                 if abs(self.rect.centerx - player.rect.centerx) < 25 * 2 and \
-                    abs(self.rect.centery - player.rect.centery) < 100 * 2:
+                    abs(self.rect.centery - player.rect.centery) < 50 * 2:
                     player.health -= 100
+                elif abs(self.rect.centerx - player.rect.centerx) < 50 * 2 and \
+                    abs(self.rect.centery - player.rect.centery) < 100 * 2:
+                    player.health -= 50
+                for enemy in enemy_group:
+                    if abs(self.rect.centerx - enemy.rect.centerx) < 25 * 2 and \
+                    abs(self.rect.centery - player.rect.centery) < 50 * 2:
+                        enemy.health -= 100
+                    elif abs(self.rect.centerx - player.rect.centerx) < 50 * 2 and \
+                     abs(self.rect.centery - player.rect.centery) < 100 * 2:
+                        enemy.health -= 50
 
     class Explosion(pygame.sprite.Sprite):
             def __init__(self, x, y,):
@@ -210,12 +241,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     bomb_group = pygame.sprite.Group()
     explosion_group =  pygame.sprite.Group()
     item_box_group = pygame.sprite.Group()
+    enemy_group = pygame.sprite.Group()
 
 
     running = True
     _,SpriteSheet = load_plugin("uppercase", "spritesheet")
     player_pos = pygame.Vector2(screen.get_width() / 2, screen.get_height() /2)
-    font = pygame.font.Font('freesansbold.ttf', 12)
     controls_file = 'gametext/controls.txt'
     start_offset_milliseconds = (hours * 3600000 + minutes * 60000 + seconds * 1000 + milliseconds) 
     def get_game_text():
@@ -230,15 +261,6 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
        mins,rem = divmod(rem, 60000)
        sec, mills = divmod(rem, 1000)
        return f"Time: {hrs:02d}:{mins:02d}:{sec:02d}:{mills:03d}"
-
-
-
-
-   
-    game_text = get_game_text()
-    render_text = font.render(game_text, True, white)
-    text_rect = render_text.get_rect()
-    text_rect.topleft = (10, 10)
 
     def draw_bg():
         screen.fill(BG)
@@ -285,6 +307,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.hitbox = pygame.Rect(0, 0, int(self.rect.width * 0.40), int(self.rect.height * 0.80))
             self.attack_hitbox = pygame.Rect(0, 0, 60 , 40)
             self.attack_hit = False
+            self.swing_box_ready_time = None
             self.vel_y = 0
 
   
@@ -395,27 +418,60 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             else: 
                 ax, ay = self.hitbox.midleft
                 self.attack_hitbox.midright = (ax, ay + y_offset)
+
+        def is_on_last_frame(self):
+            frames = self.animation_list[self.action]
+            return len(frames) > 0 and self.frame_index >= len(frames) - 1
+
+        def is_swing_box_ready(self, delay_ms=50):
+            if not self.attack or self.stab:
+                self.swing_box_ready_time = None
+                return False
+            if not self.is_on_last_frame():
+                self.swing_box_ready_time = None 
+                return False
+
+            now = pygame.time.get_ticks()
+            if self.swing_box_ready_time is None:
+                self.swing_box_ready_time = now + delay_ms
+            return now >= self.swing_box_ready_time
+              
+
+        
+        
         def hit(self):
             if not (self.attack or self.stab):
                 self.attack_hit = False
+                self.swing_box_ready_time = None
                 return
+
+            if self.attack and not self.stab:
+                if not self.is_swing_box_ready(delay_ms=50):
+                    return
+            
             if self.attack_hit:
                 return
 
             if self != player and self.attack_hitbox.colliderect(player.hitbox):
                 if player.alive:
-                    player.health -= 30
+                    if self.stab:
+                        player.health -= 40
+                    elif self.attact:
+                        player.health -= 50
                     self.attack_hit = True
-            if self != enemy and  self.attack_hitbox.colliderect(enemy.hitbox):
-                if enemy.alive:
-                    enemy.health -= 30
-                    self.attack_hit = True   
-            
+            for enemy in enemy_group:
+                if self != enemy and  self.attack_hitbox.colliderect(enemy.hitbox):
+                    if enemy.alive:
+                        if self.stab:
+                            enemy.health -= 40
+                        elif self.attack:
+                           enemy.health -= 50
+                        self.attack_hit = True
         def shoot(self):
             if self.shoot_cooldown == 0 and self.ammo > 0:
                 self.shoot_cooldown = 20
-                y_offset = 10 if self.crouch else -20
-                bullet = Bullet( self.rect.centerx + (0.4*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0, owner=self)
+                y_offset = -15 if self.crouch else -45
+                bullet = Bullet( self.rect.centerx + (0.3*self.rect.size[0]) * self.direction, self.rect.centery + y_offset, self.direction, scale=5.0, owner=self)
                 bullet_group.add(bullet)
                 self.ammo -= 1
 
@@ -423,7 +479,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
             pygame.draw.rect(screen, blue, self.rect, 1) 
             pygame.draw.rect(screen, green, self.hitbox, 1)
-            if self.attack or self.stab:
+            if self.stab or self.is_swing_box_ready(delay_ms=200):
                 pygame.draw.rect(screen, red, self.attack_hitbox, 1)
 
     item_box = ItemBox('health', 100, 500, 3)
@@ -434,6 +490,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     item_box_group.add(item_box)
     player = Soldier('player', 200, 200, 5, 50, 10)
     enemy = Soldier('enemy', 700, 200, 5, 50, 10)
+    enemy2 = Soldier('enemy', 400, 400, 5, 50, 10)
+    enemy_group.add(enemy)
+    enemy_group.add(enemy2)
     last_fps_log = 0.0
 
 
@@ -450,15 +509,22 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             print(f"FPS drop: {actual_fps:.1f} | bullets: {len(bullet_group)}")
             last_fps_log = now
         draw_bg()
+        draw_text(get_game_text(), hud_font, white, 10, 30)
+        draw_text(get_game_time(), hud_font, white, 10, 70)
+        draw_text(f'ammo: {player.ammo}', hud_font, white, 100, 100)
+        draw_text(f'heath: {player.health}', hud_font, white, 100, 150)
+        draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
         player.update()
-        enemy.update()
+        for enemy in enemy_group:
+            enemy.update()
+            enemy.move(moving_left = False, moving_right = False)
         if player.alive:
             if shoot:
                 player.shoot()
             elif bomb and bomb_thrown == False and player.bomb > 0:
-                y_offset = 40 if player.crouch else 0
-                new_bomb = Bomb(player.rect.centerx + (0.1 * player.rect.size[0] * player.direction),
-                player.rect.top + y_offset, player.direction, scale=3.0)
+                y_offset = 15 if player.crouch else -15
+                new_bomb = Bomb(player.hitbox.centerx + (0.1 * player.rect.size[0] * player.direction),
+                player.hitbox.top + y_offset, player.direction, scale=3.0)
                 bomb_group.add(new_bomb)
                 bomb_thrown = True
                 player.bomb -= 1
@@ -479,20 +545,15 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             moving_right = False
     
         player.move(moving_left, moving_right)
-        enemy.move(moving_left = False, moving_right = False)
-        screen.blit(render_text, text_rect)
-        timer_text = get_game_time()
-        render_timer = font.render(timer_text, True, white)
-        timer_rect = render_timer.get_rect()
-        timer_rect.topleft = (10,35)
-        screen.blit(render_timer, timer_rect)
         bullet_group.update()
         bomb_group.update()
         explosion_group.update()
-        #item_box_group.update()
+        item_box_group.update()
         bullet_group.draw(screen)
         bomb_group.draw(screen)
-        #item_box_group.draw(screen)
+        item_box_group.draw(screen)
+        for i in item_box_group:
+            pygame.draw.rect(screen, blue, i.rect, 1)
         for b in bomb_group:
             pygame.draw.rect(screen, blue, b.rect, 1)
         explosion_group.draw(screen)
