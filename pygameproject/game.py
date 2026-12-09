@@ -70,6 +70,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     pygame.init()
 
     BG = (144, 201, 120)
+    black = (0, 0, 0)
     white = (255, 255, 255)
     green = (0, 255, 0)
     blue = (0, 0, 128)
@@ -109,18 +110,65 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         img = hud_font.render(text, True, text_col)
         screen.blit(img, (x, y))
 
+
+
+    class HealthBar():
+        def __init__(self, x, y, health, max_health):
+            self.x = x 
+            self.y = y
+            self.health = health
+            self.max_health = max_health
+
+        def draw(self, health):
+            self.health = max(0, min(200, health))
+            self.bar_length = 200
+            self.bar_width = 30
+            pygame.draw.rect(screen, black, (self.x -2, self.y -2, self.bar_length + 4 , self.bar_width + 4 ))
+            pygame.draw.rect(screen, red, (self.x, self.y, self.bar_length, self.bar_width))
+            
+            if self.health > 0:
+                green_width = min(self.health, 100)
+                pygame.draw.rect(screen, green, ( self.x, self.y, green_width, self.bar_width ))
+            if self.health > 100:
+                blue_width = self.health - 100
+                pygame.draw.rect(screen, blue, (self.x + 100, self.y,  blue_width,  self.bar_width))
+           
+         
+        
  
+
     class ItemBox(pygame.sprite.Sprite):
             def __init__(self, item_type, x, y, scale):
                 pygame.sprite.Sprite.__init__(self)
                 self.item_type = item_type
+                self.vel_y = 0
                 img = item_boxes[self.item_type]  
                 self.image = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
                 self.rect = self.image.get_rect()
-                self.rect.midbottom = (x, y)
+                self.rect.center = (x, y)
+                self.hitbox = pygame.Rect(0, 0, int(self.rect.width * 0.40), int(self.rect.height * 0.80))
+                self.hitbox.center = self.rect.center
 
             def update(self):
-                if self.rect.colliderect(player.hitbox):
+                self.vel_y += GRAVITY
+                if self.vel_y > 10:
+                    self.vel_y = 10
+                dy =self.vel_y
+                ground_y = 500
+                item_box_bottom_offset = 55
+                target_bottom = ground_y + item_box_bottom_offset
+                if self.rect.bottom + dy >= target_bottom:
+                    dy = target_bottom - self.rect.bottom
+                    self.vel_y = 0 
+
+            
+            
+                self.rect.y += dy
+                self.hitbox.center = (self.rect.centerx + -7 , self.rect.centery)
+                
+               
+               
+                if self.hitbox.colliderect(player.hitbox):
                     if self.item_type == 'health':
                         player.health += 50
                         if player.health > 200:
@@ -182,6 +230,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 dy = target_bottom - self.rect.bottom
                 self.vel_y = 0 
                 self.speed = 0
+                dx = 0
 
             if self.rect.left + dx < 0 or self.rect.right + dx > screen.get_width():
                 self.direction *= -1
@@ -281,6 +330,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.crouch = False
             self.stab = False
             self.shoot_cooldown = 0 
+            self.lives = 3
             self.health = 100
             self.max_health = self.health
             self.direction = 1
@@ -308,6 +358,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.attack_hitbox = pygame.Rect(0, 0, 60 , 40)
             self.attack_hit = False
             self.swing_box_ready_time = None
+            self.respawn_time = None
             self.vel_y = 0
 
   
@@ -335,11 +386,24 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.update_time = pygame.time.get_ticks()
 
         def check_alive(self):
-            if self.health <= 0:
-                self.health = 0
-                self.speed = 0
-                self.alive = False
+            now = pygame.time.get_ticks
+            if self.repawn_time is not None:
+
+            if self.health <= 0 and self.lives > 0:
+                self.lives -= 1
+                self.health = self.max_health
+                self.rec.center = (200, 200)
+            elif self
                 self.update_action(3)
+
+
+          
+            
+            
+
+
+
+
 
         def update(self):
             self.check_alive()
@@ -456,7 +520,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 if player.alive:
                     if self.stab:
                         player.health -= 40
-                    elif self.attact:
+                    elif self.attack_hit:
                         player.health -= 50
                     self.attack_hit = True
             for enemy in enemy_group:
@@ -482,13 +546,14 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             if self.stab or self.is_swing_box_ready(delay_ms=200):
                 pygame.draw.rect(screen, red, self.attack_hitbox, 1)
 
-    item_box = ItemBox('health', 100, 500, 3)
+    item_box = ItemBox('health', 100, 0, 3)
     item_box_group.add(item_box)
-    item_box = ItemBox('ammo', 500, 500, 3)
+    item_box = ItemBox('ammo', 500, 0, 3)
     item_box_group.add(item_box)
-    item_box = ItemBox('bomb', 300, 500, 3)
+    item_box = ItemBox('bomb', 300, 0, 3)
     item_box_group.add(item_box)
     player = Soldier('player', 200, 200, 5, 50, 10)
+    health_bar = HealthBar(10, 120, player.health, player.health)
     enemy = Soldier('enemy', 700, 200, 5, 50, 10)
     enemy2 = Soldier('enemy', 400, 400, 5, 50, 10)
     enemy_group.add(enemy)
@@ -511,8 +576,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         draw_bg()
         draw_text(get_game_text(), hud_font, white, 10, 30)
         draw_text(get_game_time(), hud_font, white, 10, 70)
-        draw_text(f'ammo: {player.ammo}', hud_font, white, 100, 100)
+        draw_text(f'ammo: {player.ammo}', hud_font, white, 100, 175)
         draw_text(f'heath: {player.health}', hud_font, white, 100, 150)
+        health_bar.draw(player.health)
         draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
         player.update()
         for enemy in enemy_group:
@@ -554,6 +620,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         item_box_group.draw(screen)
         for i in item_box_group:
             pygame.draw.rect(screen, blue, i.rect, 1)
+            pygame.draw.rect(screen, red, i.hitbox, 1)
         for b in bomb_group:
             pygame.draw.rect(screen, blue, b.rect, 1)
         explosion_group.draw(screen)
