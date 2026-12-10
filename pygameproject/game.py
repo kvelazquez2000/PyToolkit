@@ -1,4 +1,5 @@
 import pygame 
+import random
 import numpy as np 
 import sqlite3
 import datetime
@@ -195,22 +196,23 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.kill()
             if self.owner != player and self.rect.colliderect(player.hitbox):
                 if player.alive:
-                    player.health -= 25
+                    player.health -= 10
                     self.kill()
             for enemy in enemy_group:
                 if self.owner != enemy and self.rect.colliderect(enemy.hitbox):
                     if enemy.alive:
-                        enemy.health -= 25
+                        enemy.health -= 30
                         self.kill()
             
 
 
     class Bomb(pygame.sprite.Sprite):
-        def __init__(self, x, y, direction, scale):
+        def __init__(self, x, y, direction, scale, owner= None):
             pygame.sprite.Sprite.__init__(self)
             self.timer = 100
             self.vel_y = -11
             self.speed = 7
+            self.owner = owner
             img = bomb_img
             self.image = pygame.transform.scale(img, (int(img.get_width() * scale), int(img.get_height() * scale)))
             self.rect = self.image.get_rect()
@@ -244,20 +246,21 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.kill()
                 explosion = Explosion(self.rect.centerx, self.rect.centery)
                 explosion_group.add(explosion)
-            
-                if abs(self.rect.centerx - player.rect.centerx) < 25 * 2 and \
-                    abs(self.rect.centery - player.rect.centery) < 50 * 2:
-                    player.health -= 100
-                elif abs(self.rect.centerx - player.rect.centerx) < 50 * 2 and \
-                    abs(self.rect.centery - player.rect.centery) < 100 * 2:
-                    player.health -= 50
-                for enemy in enemy_group:
-                    if abs(self.rect.centerx - enemy.rect.centerx) < 25 * 2 and \
-                    abs(self.rect.centery - player.rect.centery) < 50 * 2:
-                        enemy.health -= 100
+                if self.owner != player:
+                    if abs(self.rect.centerx - player.rect.centerx) < 25 * 2 and \
+                        abs(self.rect.centery - player.rect.centery) < 50 * 2:
+                        player.health -= 100
                     elif abs(self.rect.centerx - player.rect.centerx) < 50 * 2 and \
-                     abs(self.rect.centery - player.rect.centery) < 100 * 2:
-                        enemy.health -= 50
+                        abs(self.rect.centery - player.rect.centery) < 100 * 2:
+                        player.health -= 50
+                for enemy in enemy_group:
+                    if self.owner != enemy:
+                        if abs(self.rect.centerx - enemy.rect.centerx) < 25 * 2 and \
+                        abs(self.rect.centery - enemy.rect.centery) < 50 * 2:
+                            enemy.health -= 100
+                        elif abs(self.rect.centerx - enemy.rect.centerx) < 50 * 2 and \
+                        abs(self.rect.centery - enemy.rect.centery) < 100 * 2:
+                            enemy.health -= 50
 
     class Explosion(pygame.sprite.Sprite):
             def __init__(self, x, y,):
@@ -318,7 +321,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
   
     class Soldier(pygame.sprite.Sprite):
-        def __init__(self, char_type, x, y, speed, ammo, bomb):
+        def __init__(self, char_type, x, y, speed, ammo, bomb, lives):
             pygame.sprite.Sprite.__init__(self)
             self.alive = True
             self.char_type = char_type   
@@ -329,8 +332,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.attack = False
             self.crouch = False
             self.stab = False
+            self.bomb_cooldown = 0
             self.shoot_cooldown = 0 
-            self.lives = 3
+            self.lives = lives
             self.health = 100
             self.max_health = self.health
             self.direction = 1
@@ -341,6 +345,19 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.action = 0
             self.animation_list = []
             self.update_time = pygame.time.get_ticks()
+            self.start_speed = speed
+            self.start_bomb = bomb
+            self.bomb_cooldown = 0
+            self.bombs_in_window = 0
+            self.bomb_window_timer = 0
+            self.ai_think_timer = 0 
+            self.ai_dodge_timer = 0
+            self.ai_strafe_dir = 0
+            self.ai_preferred_close = "swing"
+            self.player_crouch_seen = 0
+            self.player_jump_seen = 0
+            self.player_was_crouching = False
+            self.player_was_in_air = False
             animation_types = ['idle', 'walk', 'jump', 'death', 'attack', 'crouch', 'stab']
             for animation in animation_types:
                 temp_list = []
@@ -360,6 +377,13 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.swing_box_ready_time = None
             self.respawn_time = None
             self.vel_y = 0
+            self.move_counter = 0
+            self.idle = False
+            self.idle_counter = 0
+            self.vision = pygame.Rect(0, 0 , 300, 100)
+         
+
+
 
   
 
@@ -375,6 +399,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     self.frame_index = len(self.animation_list[self.action]) -1
                 else:
                     self.frame_index = 0
+
+            if self.action == 3 and not self.alive  and self.is_on_last_frame():
+                self.kill()
             
 
     
@@ -386,16 +413,33 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.update_time = pygame.time.get_ticks()
 
         def check_alive(self):
-            now = pygame.time.get_ticks
-            if self.repawn_time is not None:
+            now = pygame.time.get_ticks()
+            if self.respawn_time is not None:
+                if now >= self.respawn_time:
+                    self.health = self.max_health
+                    self.speed = 5
+                    self.alive = True
+                    self.vel_y = 0
+                    self.respawn_time = None
+                    self.update_action(0)
+                    if self.char_type == 'player':
+                        self.rect.center = (100, 200)
+                    if self.char_type == 'enemy':
+                        self.rect.center = (1000, 200)
+                    
+                return
 
-            if self.health <= 0 and self.lives > 0:
-                self.lives -= 1
-                self.health = self.max_health
-                self.rec.center = (200, 200)
-            elif self
+            if self.health <= 0:
+                self.health = 0
+                self.speed = 0
                 self.update_action(3)
-
+                if self.char_type == 'enemy':
+                    self.respawn_time = now + 2400
+                elif self.lives > 0:
+                    self.lives -= 1
+                    self.respawn_time = now + 2400
+                else:
+                    self.alive = False
 
           
             
@@ -412,6 +456,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.draw()
             if self.shoot_cooldown > 0:
                 self.shoot_cooldown -= 1
+            if self.bomb_cooldown > 0:
+                self.bomb_cooldown -= 1
 
 
 
@@ -483,6 +529,175 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 ax, ay = self.hitbox.midleft
                 self.attack_hitbox.midright = (ax, ay + y_offset)
 
+        def ai(self):
+            if not self.attack or self.is_on_last_frame():
+                self.attack = False
+                self.stab = False
+            self.crouch = False
+
+            if self.bomb_window_timer > 0:
+                self.bomb_window_timer -= 1
+                if self.bomb_window_timer == 0:
+                    self.bombs_in_window = 0
+
+            if not (self.alive and self.respawn_time is None and player.alive and player.respawn_time is None):
+                self.move(False, False)
+                return
+
+            if player.crouch and not self.player_was_crouching:
+                self.player_crouch_seen += 1
+            if player.in_air and not self.player_was_in_air:
+                self.player_jump_seen += 1
+            self.player_was_crouching = player.crouch
+            self.player_was_in_air = player.in_air
+
+            self.vision.center = (self.hitbox.centerx + 220 * self.direction, self.rect.centery)
+            dist_x = abs(player.hitbox.centerx - self.hitbox.centerx)
+            to_player = 1 if player.hitbox.centerx >= self.hitbox.centerx else -1
+
+            for b in bomb_group:
+                if abs(b.rect.centerx- self.hitbox.centerx) < 125 and abs(b.rect.centery - self.hitbox.centery) < 110:
+                    away_dir = -1 if b.rect.centerx >= self.hitbox.centerx else 1
+                    self.move(away_dir == -1, away_dir == 1)
+                    if not self.in_air and random.randint(1, 15) == 1:
+                        self.jump = True
+                    self.update_action(2 if self.in_air else 1)
+                    return
+
+            if self.ai_dodge_timer > 0:
+                self.ai_dodge_timer -= 1
+                self.crouch = True
+            else:
+                for b in bullet_group:
+                    if b.owner == player:
+                        dx_b = self.hitbox.centerx - b.rect.centerx
+                        coming_at_ai = (dx_b > 0 and  b.direction == 1) or (dx_b < 0 and b.direction == -1)
+                        if coming_at_ai and abs(dx_b) < 155:
+                            if b.rect.centery > self.hitbox.centery and not self.in_air and random.random() < 0.65:
+                                self.jump = True
+                            elif random.random() < 0.7:
+                                self.crouch = True
+                            break
+
+            if self.vision.colliderect(player.hitbox) or dist_x < 130:
+                self.idle = False
+                self.direction = to_player
+                self.flip = (self.direction == -1)
+
+                if self.ai_think_timer > 0:
+                    self.ai_think_timer -= 1
+                else:
+                    self.ai_think_timer = random.randint(20, 40)
+                    self.ai_strafe_dir = random.choice([-1, 0, 1])
+                    if player.crouch or self. player_crouch_seen >= 3:
+                        self.ai_preferred_close = "stab" if random.random() < 0.75 else "swing"
+                    else:
+                        self.ai_preferred_close = "swing" if random.random() < 0.65 else "stab"
+
+                if dist_x < 75 and not self.in_air:
+                    self.move(False, False)
+                    if player.crouch or self.ai_preferred_close == "stab":
+                        self.crouch = True
+                        self.attack = True
+                        self.stab = True
+                        self.update_action(6)
+                    else:
+                        self.crouch = False
+                        self.attack = True
+                        self.stab = False
+                        self.update_action(4)
+                    return
+
+                no_ranged_ammo = (self.ammo == 0 and self.bomb == 0)
+
+                can_throw_smart_bomb = (
+                    145 <= dist_x <= 265
+                    and self.bomb >0
+                    and self.bomb_cooldown == 0
+                    and self.bombs_in_window <2
+                    and not self.in_air 
+                    and (player.crouch or random.random() < 0.015)
+                )
+                if can_throw_smart_bomb:
+                    self.throw_bomb()
+
+                if self.ammo > 0 and self.shoot_cooldown == 0 and dist_x > 80:
+                    if (player.crouch or self.player_crouch_seen >= 4) and random.random() < 0.45:
+                        self.crouch = True
+                    self.shoot()  
+
+                if self.crouch and dist_x >= 90:
+                    self.move(False, False)
+                    self.update_action(5)
+                elif no_ranged_ammo or dist_x > 210:
+                    retreat_dir = -self.direction
+                    self.move(self.direction == -1, self.direction == 1)
+                    self.update_action(2 if self.in_air else 1)
+                elif dist_x < 115 and not no_ranged_ammo:
+                    retreat_dir = -self.direction
+                    self.move(retreat_dir == -1, retreat_dir ==1)
+                    self.direction = to_player
+                    self.flip = (self.direction == -1)
+                else:
+                    if not self.in_air and self.player_jump_seen >= 3 and random.random() < 0.03:
+                        self.move(self.ai_strafe_dir == -1, self.ai_strafe_dir == 1)
+                        self.direction = to_player
+                        self.flip = (self.direction == -1)
+                        self.update_action(2 if self.in_air else 1)
+                    else:
+                        self.move(False, False)
+                        self.update_action(2 if self.in_air else 0)
+
+            else:
+                if not self.idle and random.randint(1, 200) == 1:
+                    self.update_action(0)
+                    self.idle = True
+                    self.idle_counter = 50
+                if not self.idle:
+                    self.move(self.direction == -1, self.direction == 1)
+                    self.update_action(1)
+                    self.move_counter += 1
+                    if self.move_counter > 40:
+                        self.direction *= -1
+                        self.move_counter *= - 1
+                else:
+                    self.move(False, False)
+                    self.idle_counter -= 1
+                    if self.idle_counter <= 0:
+                        self.idle = False
+
+
+            if self.alive and self.respawn_time is None and player.alive and player.respawn_time is None:
+                if self.idle == False and random.randint(1,200) == 1:
+                    self.update_action(0)
+                    self.idle = True
+                    self.idle_counter = 50
+                if self.vision.colliderect(player.hitbox):
+                    self.update_action(0)
+                    self.shoot()
+                    self.throw_bomb()
+                else:
+                    if self.idle == False:
+                        if self.direction == 1:
+                            ai_moving_right = True
+                        else:
+                            ai_moving_right = False
+                        ai_moving_left = not ai_moving_right
+                        self.move(ai_moving_left, ai_moving_right)
+                        self.update_action(1)
+                        self.move_counter += 1
+                        self.vision.center = (self.hitbox.centerx + 200 * self.direction, self.rect.centery)
+                        pygame.draw.rect(screen, red, self.vision)
+                        if self.move_counter > 20:
+                            self.direction *= -1
+                            self.move_counter *= -1
+                    else:
+                        self.idle_counter -= 1
+                        if self.idle_counter <= 0:
+                            self.idle = False
+                        
+                
+
         def is_on_last_frame(self):
             frames = self.animation_list[self.action]
             return len(frames) > 0 and self.frame_index >= len(frames) - 1
@@ -519,9 +734,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             if self != player and self.attack_hitbox.colliderect(player.hitbox):
                 if player.alive:
                     if self.stab:
-                        player.health -= 40
+                        player.health -= 30
                     elif self.attack_hit:
-                        player.health -= 50
+                        player.health -= 40
                     self.attack_hit = True
             for enemy in enemy_group:
                 if self != enemy and  self.attack_hitbox.colliderect(enemy.hitbox):
@@ -539,6 +754,20 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 bullet_group.add(bullet)
                 self.ammo -= 1
 
+        def throw_bomb(self):
+            if self.bomb_cooldown == 0 and self.bomb > 0:
+                self.bomb_cooldown = 240
+                y_offset = 15 if self.crouch else -15
+                new_bomb = Bomb(player.hitbox.centerx + (0.1 * self.rect.size[0] * player.direction),
+                    player.hitbox.top + y_offset, self.direction, scale=3.0, owner=self)
+                bomb_group.add(new_bomb)
+                self.bomb -= 1
+                
+                
+
+
+
+
         def draw(self):
             screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
             pygame.draw.rect(screen, blue, self.rect, 1) 
@@ -552,10 +781,10 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     item_box_group.add(item_box)
     item_box = ItemBox('bomb', 300, 0, 3)
     item_box_group.add(item_box)
-    player = Soldier('player', 200, 200, 5, 50, 10)
+    player = Soldier('player', 200, 200, 5, 50, 10, 3)
     health_bar = HealthBar(10, 120, player.health, player.health)
-    enemy = Soldier('enemy', 700, 200, 5, 50, 10)
-    enemy2 = Soldier('enemy', 400, 400, 5, 50, 10)
+    enemy = Soldier('enemy', 700, 200, 3, 50, 10, 3)
+    enemy2 = Soldier('enemy', 400, 400, 3, 50, 10, 3)
     enemy_group.add(enemy)
     enemy_group.add(enemy2)
     last_fps_log = 0.0
@@ -580,17 +809,18 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         draw_text(f'heath: {player.health}', hud_font, white, 100, 150)
         health_bar.draw(player.health)
         draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
-        player.update()
+        if player.alive or not player.is_on_last_frame():
+            player.update()
         for enemy in enemy_group:
+            enemy.ai()
             enemy.update()
-            enemy.move(moving_left = False, moving_right = False)
-        if player.alive:
+        if player.alive and player.respawn_time is None:
             if shoot:
                 player.shoot()
             elif bomb and bomb_thrown == False and player.bomb > 0:
                 y_offset = 15 if player.crouch else -15
                 new_bomb = Bomb(player.hitbox.centerx + (0.1 * player.rect.size[0] * player.direction),
-                player.hitbox.top + y_offset, player.direction, scale=3.0)
+                    player.hitbox.top + y_offset, player.direction, scale=3.0, owner=player)
                 bomb_group.add(new_bomb)
                 bomb_thrown = True
                 player.bomb -= 1
@@ -607,8 +837,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             else:
                 player.update_action(0)
         else:
-            moving_left = False
-            moving_right = False
+                moving_left = False
+                moving_right = False
     
         player.move(moving_left, moving_right)
         bullet_group.update()
