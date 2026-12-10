@@ -45,6 +45,7 @@ def analyze_file(path, verbose=False):
     words = text.split()
     if verbose:
          print(f"Characters: {len(words)}")
+         print("{(words)}")
 
 def safe_read(path):
     try:
@@ -76,6 +77,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     green = (0, 255, 0)
     blue = (0, 0, 128)
     red = (255, 0, 0)
+    grey = (110, 110, 110)
     SCREEN_WIDTH = 1080
     SCREEN_HEIGHT = 1080
     hud_font = pygame.font.Font("freesansbold.ttf", 16)
@@ -101,10 +103,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     health_box_img = pygame.image.load('objects/item/health_box.png').convert_alpha()
     bomb_box_img = pygame.image.load('objects/item/bomb_box.png').convert_alpha()
     ammo_box_img = pygame.image.load('objects/item/ammo_box.png').convert_alpha()
+    gold_img = pygame.image.load('objects/item/gold.png').convert_alpha()
     item_boxes = {
         'health' : health_box_img,
         'ammo' : ammo_box_img,
-        'bomb' : bomb_box_img          
+        'bomb' : bomb_box_img,  
+        'gold' : gold_img        
     }
 
     def draw_text(text, hud_font, text_col, x, y):
@@ -139,7 +143,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
  
 
     class ItemBox(pygame.sprite.Sprite):
-            def __init__(self, item_type, x, y, scale):
+            def __init__(self, item_type, x, y, scale, respawn_delay=2400):
                 pygame.sprite.Sprite.__init__(self)
                 self.item_type = item_type
                 self.vel_y = 0
@@ -149,8 +153,22 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.rect.center = (x, y)
                 self.hitbox = pygame.Rect(0, 0, int(self.rect.width * 0.40), int(self.rect.height * 0.80))
                 self.hitbox.center = self.rect.center
-
+                self.respawn_time = None
+                self.respawn_delay = respawn_delay
+                self.spawn_pos = (x, y)
+                self.active = True
             def update(self):
+
+                now = pygame.time.get_ticks()
+                if not self.active:
+                    if self.respawn_time is not None and now >= self.respawn_time:
+                        self.rect.center = self.spawn_pos
+                        self.hitbox.center = self.rect.center
+                        self.vel_y = 0
+                        self.active = True
+                        self.respawn_time = None
+                    return
+                        
                 self.vel_y += GRAVITY
                 if self.vel_y > 10:
                     self.vel_y = 10
@@ -178,7 +196,28 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                         player.ammo += 25
                     elif self.item_type == 'bomb':
                         player.bomb += 5
-                    self.kill()
+                    elif self.item_type == 'gold':
+                        player.alive += 1
+                        player.gold += 10
+                        player.save_high_score()
+                    self.active = False
+                    self.respawn_time = now + self.respawn_delay
+                    
+
+            def box_open(self):
+                now = pygame.time.get_ticks()
+                if self.respawn_time is not None:
+                    if now >= self.respawn_time:
+                        self.box_open = True
+                        self.vel_y = 0
+                        self.respawn_time = None
+                        self.update_action(0)
+                      
+                if self.open_box > 1:
+                    if self.char_type == 'enemy':
+                        self.respawn_time = now + 2400
+                    else:
+                        self.box_open = False
 
     class Bullet(pygame.sprite.Sprite):
         def __init__(self, x, y, direction, scale, owner):
@@ -316,6 +355,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
     def draw_bg():
         screen.fill(BG)
+        floor_y = 500
+        pygame.draw.rect(screen, grey, (0, floor_y, SCREEN_WIDTH, SCREEN_HEIGHT - floor_y))
         pygame.draw.line(screen, red, (0, 500), (SCREEN_WIDTH, 500))
 
 
@@ -358,6 +399,10 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.player_jump_seen = 0
             self.player_was_crouching = False
             self.player_was_in_air = False
+            self.kills = 0
+            self.gold = 0
+            self.score = 0
+            self.counted_death = False
             animation_types = ['idle', 'walk', 'jump', 'death', 'attack', 'crouch', 'stab']
             for animation in animation_types:
                 temp_list = []
@@ -412,6 +457,24 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.frame_index = 0
                 self.update_time = pygame.time.get_ticks()
 
+        def load_high_score(self):
+            filename = os.path.join(BASE_DIR, "high_score.txt")
+            if not os.path.exists(filename):
+                return 0
+            with open (filename, "r", encoding="utf_8") as file:
+                scores = [int(s) for s in file.read().split() if s.isdigit()]
+            return max(scores) if scores else 0
+  
+        def save_high_score(self):
+            self.score = self.kills * max(1, self.gold)
+            if self.gold >= 10:
+                self.lives += 1
+                self.gold -= 10
+            filename = os.path.join(BASE_DIR, "high_score.txt")
+            best = self.load_high_score()
+            if self.score > best:
+                with open(filename, "a" ,encoding="utf_8") as file:
+                    file.write(f"{self.score}\n")
         def check_alive(self):
             now = pygame.time.get_ticks()
             if self.respawn_time is not None:
@@ -426,14 +489,18 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                         self.rect.center = (100, 200)
                     if self.char_type == 'enemy':
                         self.rect.center = (1000, 200)
-                    
                 return
 
             if self.health <= 0:
                 self.health = 0
-                self.speed = 0
+                self.speed =0
                 self.update_action(3)
                 if self.char_type == 'enemy':
+                    if not self.counted_death:
+                        self.count_deaths = True
+                        player.kills += 1
+                        player.gold += 5 
+                        player.save_high_score()
                     self.respawn_time = now + 2400
                 elif self.lives > 0:
                     self.lives -= 1
@@ -667,37 +734,6 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                         self.idle = False
 
 
-            if self.alive and self.respawn_time is None and player.alive and player.respawn_time is None:
-                if self.idle == False and random.randint(1,200) == 1:
-                    self.update_action(0)
-                    self.idle = True
-                    self.idle_counter = 50
-                if self.vision.colliderect(player.hitbox):
-                    self.update_action(0)
-                    self.shoot()
-                    self.throw_bomb()
-                else:
-                    if self.idle == False:
-                        if self.direction == 1:
-                            ai_moving_right = True
-                        else:
-                            ai_moving_right = False
-                        ai_moving_left = not ai_moving_right
-                        self.move(ai_moving_left, ai_moving_right)
-                        self.update_action(1)
-                        self.move_counter += 1
-                        self.vision.center = (self.hitbox.centerx + 200 * self.direction, self.rect.centery)
-                        pygame.draw.rect(screen, red, self.vision)
-                        if self.move_counter > 20:
-                            self.direction *= -1
-                            self.move_counter *= -1
-                    else:
-                        self.idle_counter -= 1
-                        if self.idle_counter <= 0:
-                            self.idle = False
-                        
-                
-
         def is_on_last_frame(self):
             frames = self.animation_list[self.action]
             return len(frames) > 0 and self.frame_index >= len(frames) - 1
@@ -781,10 +817,17 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
     item_box_group.add(item_box)
     item_box = ItemBox('bomb', 300, 0, 3)
     item_box_group.add(item_box)
+    item_box = ItemBox('gold', 700, 0, 3)
+    item_box_group.add(item_box)
     player = Soldier('player', 200, 200, 5, 50, 10, 3)
     health_bar = HealthBar(10, 120, player.health, player.health)
     enemy = Soldier('enemy', 700, 200, 3, 50, 10, 3)
+    enemy.direction = -1
+    enemy.flip = True
     enemy2 = Soldier('enemy', 400, 400, 3, 50, 10, 3)
+    enemy.direction = -1
+    enemy.flip = True
+    
     enemy_group.add(enemy)
     enemy_group.add(enemy2)
     last_fps_log = 0.0
@@ -809,6 +852,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         draw_text(f'heath: {player.health}', hud_font, white, 100, 150)
         health_bar.draw(player.health)
         draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
+        draw_text(f'lives: {player.lives}', hud_font, white, 100, 250)
         if player.alive or not player.is_on_last_frame():
             player.update()
         for enemy in enemy_group:
