@@ -45,7 +45,7 @@ def analyze_file(path, verbose=False):
     words = text.split()
     if verbose:
          print(f"Characters: {len(words)}")
-         print("{(words)}")
+         print(f"{(words)}")
 
 def safe_read(path):
     try:
@@ -198,7 +198,8 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                         player.bomb += 5
                     elif self.item_type == 'gold':
                         player.alive += 1
-                        player.gold += 10
+                        if player.gold_bars % 5 == 0:
+                            player.lives += 1
                         player.save_high_score()
                     self.active = False
                     self.respawn_time = now + self.respawn_delay
@@ -401,6 +402,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.player_was_in_air = False
             self.kills = 0
             self.gold = 0
+            self.gold_bars = 0
             self.score = 0
             self.counted_death = False
             animation_types = ['idle', 'walk', 'jump', 'death', 'attack', 'crouch', 'stab']
@@ -445,7 +447,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 else:
                     self.frame_index = 0
 
-            if self.action == 3 and not self.alive  and self.is_on_last_frame():
+            if self.action == 3 and not self.alive and self.respawn_time is None and self.is_on_last_frame():
                 self.kill()
             
 
@@ -466,24 +468,21 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             return max(scores) if scores else 0
   
         def save_high_score(self):
-            self.score = self.kills * max(1, self.gold)
-            if self.gold >= 10:
-                self.lives += 1
-                self.gold -= 10
-            filename = os.path.join(BASE_DIR, "high_score.txt")
             best = self.load_high_score()
+            self.score = self.kills * max(1, self.gold)
             if self.score > best:
-                with open(filename, "a" ,encoding="utf_8") as file:
+                with open("high_score.txt", "w" ,encoding="utf_8") as file:
                     file.write(f"{self.score}\n")
         def check_alive(self):
             now = pygame.time.get_ticks()
             if self.respawn_time is not None:
-                if now >= self.respawn_time:
+                if now >= self.respawn_time: 
                     self.health = self.max_health
                     self.speed = 5
                     self.alive = True
                     self.vel_y = 0
                     self.respawn_time = None
+                    self.counted_death = False
                     self.update_action(0)
                     if self.char_type == 'player':
                         self.rect.center = (100, 200)
@@ -493,7 +492,9 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
             if self.health <= 0:
                 self.health = 0
-                self.speed =0
+                self.speed = 0
+                self.alive = False
+                
                 self.update_action(3)
                 if self.char_type == 'enemy':
                     if not self.counted_death:
@@ -506,8 +507,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     self.lives -= 1
                     self.respawn_time = now + 2400
                 else:
-                    self.alive = False
-
+                    self.save_high_score()
           
             
             
@@ -639,11 +639,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     if b.owner == player:
                         dx_b = self.hitbox.centerx - b.rect.centerx
                         coming_at_ai = (dx_b > 0 and  b.direction == 1) or (dx_b < 0 and b.direction == -1)
-                        if coming_at_ai and abs(dx_b) < 155:
+                        if coming_at_ai and abs(dx_b) < 155 and self.ai_dodge_timer == 0:
                             if b.rect.centery > self.hitbox.centery and not self.in_air and random.random() < 0.65:
                                 self.jump = True
                             elif random.random() < 0.7:
                                 self.crouch = True
+                                self.ai_dodge_timer = random.randint(15, 25)
                             break
 
             if self.vision.colliderect(player.hitbox) or dist_x < 130:
@@ -853,12 +854,15 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         health_bar.draw(player.health)
         draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
         draw_text(f'lives: {player.lives}', hud_font, white, 100, 250)
+        draw_text(f'score: {player.score}', hud_font, white, 100, 300)
+        player.update()
         if player.alive or not player.is_on_last_frame():
             player.update()
         for enemy in enemy_group:
             enemy.ai()
             enemy.update()
         if player.alive and player.respawn_time is None:
+            player.update()
             if shoot:
                 player.shoot()
             elif bomb and bomb_thrown == False and player.bomb > 0:
