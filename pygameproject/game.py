@@ -592,6 +592,32 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 ax, ay = self.hitbox.midleft
                 self.attack_hitbox.midright = (ax, ay + y_offset)
 
+
+        def get_predicted_player_x(self, lookahead_frames=10):
+            now_x = player.hitbox.centerx
+            if not hasattr(self, "_prev_player_x"):
+                self._prev_player_x = now_x
+                return now_x
+
+            player_vx = now_x - self._prev_player_x
+            self._prev_player_x = now_x
+
+            if abs(player_vx) > 25:
+                return now_x
+
+            dist_x = abs(now_x - self.hitbox.centerx)
+            effective_frames = min(lookahead_frames, max(2, int(dist_x/25)))
+            predicted_x = now_x + (player_vx * 0.68 * effective_frames)
+
+            if now_x >= self.hitbox.centerx:
+                predicted_x = max(self.hitbox.centerx + 10, predicted_x)
+            else:
+                predicted_x = min(self.hitbox.centerx - 10, predicted_x)
+                                   
+            if "SCREEN_WIDTH" in globals():
+                predicted_x = max(40, min(SCREEN_WIDTH - 40, predicted_x))
+            return predicted_x
+
         def ai(self):
             if not self.attack or self.is_on_last_frame():
                 self.attack = False
@@ -607,6 +633,10 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 self.move(False, False)
                 return
 
+            pred_x = self.get_predicted_player_x(lookahead_frames=10)
+            dx_pred = pred_x - self.hitbox.centerx
+            pred_dist_x = abs(dx_pred)
+            to_pred = 1 if dx_pred >= 0 else -1
             if player.crouch and not self.player_was_crouching:
                 self.player_crouch_seen += 1
             if player.in_air and not self.player_was_in_air:
@@ -615,14 +645,17 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.player_was_in_air = player.in_air
 
             self.vision.center = (self.hitbox.centerx + 220 * self.direction, self.rect.centery)
-            dist_x = abs(player.hitbox.centerx - self.hitbox.centerx)
-            to_player = 1 if player.hitbox.centerx >= self.hitbox.centerx else -1
+            dx_to_player = player.hitbox.centerx - self.hitbox.centerx
+            dist_x = abs(dx_to_player)
+            to_player = 1 if dx_to_player >= 0  else -1
 
             for b in bomb_group:
-                if abs(b.rect.centerx- self.hitbox.centerx) < 125 and abs(b.rect.centery - self.hitbox.centery) < 110:
+                if abs(b.rect.centerx- self.hitbox.centerx) < 135 and abs(b.rect.centery - self.hitbox.centery) < 120:
                     away_dir = -1 if b.rect.centerx >= self.hitbox.centerx else 1
+                    self.direction = away_dir
+                    self.flip = (self.direction == -1)
                     self.move(away_dir == -1, away_dir == 1)
-                    if not self.in_air and random.randint(1, 15) == 1:
+                    if not self.in_air and random.randint(1, 12) == 1:
                         self.jump = True
                     self.update_action(2 if self.in_air else 1)
                     return
@@ -635,15 +668,20 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     if b.owner == player:
                         dx_b = self.hitbox.centerx - b.rect.centerx
                         coming_at_ai = (dx_b > 0 and  b.direction == 1) or (dx_b < 0 and b.direction == -1)
-                        if coming_at_ai and abs(dx_b) < 155 and self.ai_dodge_timer == 0:
-                            if b.rect.centery > self.hitbox.centery and not self.in_air and random.random() < 0.65:
+                        if coming_at_ai and abs(dx_b) < 165:
+                            bullet_low = b.rect.centery > self.hitbox.centery + 8
+                            if bullet_low and not self.in_air and random.random() < 0.65:
                                 self.jump = True
                             elif random.random() < 0.7:
                                 self.crouch = True
                                 self.ai_dodge_timer = random.randint(15, 25)
                             break
 
-            if self.vision.colliderect(player.hitbox) or dist_x < 130:
+            player_attacking = getattr(player, "attack", False) or getattr(player, "stab", False)
+            has_ranged = (self.ammo > 0 or self.bomb > 0)
+
+
+            if self.vision.colliderect(player.hitbox) or dist_x < 145:
                 self.idle = False
                 self.direction = to_player
                 self.flip = (self.direction == -1)
@@ -651,15 +689,23 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 if self.ai_think_timer > 0:
                     self.ai_think_timer -= 1
                 else:
-                    self.ai_think_timer = random.randint(20, 40)
+                    self.ai_think_timer = random.randint(18, 35)
                     self.ai_strafe_dir = random.choice([-1, 0, 1])
                     if player.crouch or self. player_crouch_seen >= 3:
                         self.ai_preferred_close = "stab" if random.random() < 0.75 else "swing"
+                    elif player.in_air or self.player_jump_seen >= 3:
+                        self.ai_preferred_close = "swing" if random.random() < 0.65 else "stab"
+                        
                     else:
                         self.ai_preferred_close = "swing" if random.random() < 0.65 else "stab"
 
                 if dist_x < 75 and not self.in_air:
                     self.move(False, False)
+                    if player_attacking and self.health < 35 and random.random() < 0.55:
+                        retreat_dir = -to_player
+                        self.move(retreat_dir == -1, retreat_dir == 1)
+                        self.update_action(1)
+                        return
                     if player.crouch or self.ai_preferred_close == "stab":
                         self.crouch = True
                         self.attack = True
@@ -672,32 +718,41 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                         self.update_action(4)
                     return
 
-                no_ranged_ammo = (self.ammo == 0 and self.bomb == 0)
-
                 can_throw_smart_bomb = (
-                    145 <= dist_x <= 265
+                    140 <= pred_dist_x <= 275
                     and self.bomb >0
                     and self.bomb_cooldown == 0
                     and self.bombs_in_window <2
                     and not self.in_air 
-                    and (player.crouch or random.random() < 0.015)
+                    and (player.crouch or (self.health < 45 and random.random() < 0.04) or random.random() < 0.015)
                 )
                 if can_throw_smart_bomb:
+                    saved_dir = self.direction
+                    self.direction = to_pred
+                    self.flip = (self.direction == -1)
                     self.throw_bomb()
+                    self.direction = saved_dir
+                    self.flip = (self.direction == -1)
+                    self.bombs_in_window += 1
+                    if self.bomb_window_timer == 0:
+                        self.bomb_window_timer = 180
 
-                if self.ammo > 0 and self.shoot_cooldown == 0 and dist_x > 80:
-                    if (player.crouch or self.player_crouch_seen >= 4) and random.random() < 0.45:
+                if self.ammo > 0 and self.shoot_cooldown == 0 and pred_dist_x > 75:
+                    if player.crouch or self.player_crouch_seen >= 4:
                         self.crouch = True
-                    self.shoot()  
-
+                    saved_dir = self.direction
+                    self.direction = to_pred
+                    self.flip = (self.direction == -1)
+                    self.shoot()
+                    self.direction = saved_dir
+                    self.flip = (self.direction == -1)
                 if self.crouch and dist_x >= 90:
                     self.move(False, False)
                     self.update_action(5)
-                elif no_ranged_ammo or dist_x > 210:
-                    retreat_dir = -self.direction
-                    self.move(self.direction == -1, self.direction == 1)
+                elif not has_ranged or dist_x > 215:
+                    self.move(to_player == -1, to_player== 1)
                     self.update_action(2 if self.in_air else 1)
-                elif dist_x < 115 and not no_ranged_ammo:
+                elif dist_x < 115 and not has_ranged:
                     retreat_dir = -self.direction
                     self.move(retreat_dir == -1, retreat_dir ==1)
                     self.direction = to_player
@@ -718,12 +773,14 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     self.idle = True
                     self.idle_counter = 50
                 if not self.idle:
+                    self.flip = (self.direction == -1)
                     self.move(self.direction == -1, self.direction == 1)
                     self.update_action(1)
                     self.move_counter += 1
                     if self.move_counter > 40:
                         self.direction *= -1
-                        self.move_counter *= - 1
+                        self.flip = (self.direction == -1)
+                        self.move_counter = 0
                 else:
                     self.move(False, False)
                     self.idle_counter -= 1
@@ -768,7 +825,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                 if player.alive:
                     if self.stab:
                         player.health -= 30
-                    elif self.attack_hit:
+                    elif self.attack:
                         player.health -= 40
                     self.attack_hit = True
             for enemy in enemy_group:
