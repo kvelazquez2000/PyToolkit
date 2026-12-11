@@ -281,7 +281,83 @@ procees_transation_loop : LOOP
 	FETCH cur_asign INTO v_labor_charge;
     IF v_done=0 THEN
     	SET v_total_cost = v_labor*
+DELIMITER //
+CREATE PROCEDURE CREATE_payment_list(
+    INOUT payment_list TEXT
+)
+BEGIN
 
+    DECLARE v_done INT DEFAULT 0;
+    DECLARE v_invoice_num INT;
+    DECLARE v_ticket_num INT;
+    DECLARE done v_total_cost FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_labor_charge FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_cus_payemnt = FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_Parts_total INT(10,2) DEFAULT 0;
+
+
+    DECLARE cur_assign CURSOR FOR
+   		SELECT 
+        	`Invoice`.`invoice_number`,
+            `Ticket`.`ticket_number`
+            `Ticket`.`ticket_labor`
+        	COALESCE(SUM(`Part`.`part_unit_cost` * `Part_Quantity`.`qty_on_tickets`), 0)
+            FROM `Invoice`
+            INNER JOIN `Ticket` ON `Invoice`.`invoice_customer_ID` = `Ticket`.`ticket_number`
+            OUTER JOIN `Part_Quantity` ON `Ticket`.`ticket_number`= `Part_Quantity`.`PQ_ticket_number`
+           	OUTER JOIN  `Part` ON `Part_Quantity`.`PQ_part_ID` = `Part`.`part_Id`
+            GROUP BY `Invoice`.`invoice_number`,`Ticket`.`ticket_number`,`Ticket`.`ticket_labor`;
+        WHERE Ticket_number = Invoice_ticket_number;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+    	ROLLBACK;
+    	RESIGNAL
+    END;
+    SET Payment_list = COALESCE(Payment_list,'');
+    START TRANSACTION;
+    OPEN cur_invoice;
+    procees_transation_loop : LOOP
+        FETCH cur_invoice INTO v_invoice_num, v_ticket_num, v_labor_charge, v_parts_total;
+        IF v_done = 1 THEN
+          LEAVE process_transaction_loop;
+         END IF:
+         
+         SELECT COALESCE(SUM(`pay_amount`),0) INTO v_cu_payment
+         FROM `Payment`pay_number
+         WHERE `pay_invoice_number` = v_invoice_num;
+         
+         SET payment_list = CONCAT(
+             payment_list,
+             'Invoice #', v_invoice_num,
+             '| Total: $', v_toatal_cost,
+             '|Paid: $', v_cus_payemnt,
+             '| Balance: $', v_balance, '\n'
+           );
+    END LOOP process_transaction_loop;
+    CLOSE cur_invoices;
+    COMMIT
+  END //
+  DELIMITER ;
+ CREATE TABLE log_Audit (
+    log_id INT AUTO_INCREMENT PRIMARY KEY,
+    `table_name` VARCHAR(50),
+    `operation_type` VARCHAR(50),
+	`record_id` INT,
+	`timestamp` DATETIME
+);            
+   
+DELIMITER //
+
+CREATE TRIGGER `after_invoice_update` 
+AFTER UPDATE ON `Invoice`
+FOR EACH ROW
+BEGIN
+ 	INSERT INTO `log_Audit` (`table_name`, `operation_type`, `record_id`, `timestamp`)
+ 	VALUES(`Invoice`, `UPDATE`, NEW.`invoice_number`, NOW());
+END //
+
+DELIMITER ;
 
 
 

@@ -62,3 +62,51 @@ CREATE TABLE Project_Audit(
     processed_count INT,
     log_date DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+DELIMITER //
+CREATE PROCEDURE CREATE_payment_list(
+    INOUT payment_list TEXT
+)
+BEGIN
+
+    DECLARE v_done INT DEFAULT 0;
+    DECLARE v_invoice_num INT;
+    DECLARE v_ticket_num INT;
+    DECLARE done v_total_cost FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_labor_charge FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_cus_payemnt = FLOAT(10,2) DEFAULT 0;
+    DECLARE done v_Parts_total INT(10,2) DEFAULT 0;
+
+
+    DECLARE cur_assign CURSOR FOR
+   		SELECT 
+        	`Invoice`.`invoice_number`,
+            `Ticket`.`ticket_number`
+            `Ticket`.`ticket_labor`
+        	COALESCE(SUM(`Part`.`part_unit_cost` * `Part_Quantity`.`qty_on_tickets`), 0)
+            FROM `Invoice`
+            INNER JOIN `Ticket` ON `Invoice`.`invoice_customer_ID` = `Ticket`.`ticket_number`
+            OUTER JOIN `Part_Quantity` ON `Ticket`.`ticket_number`= `Part_Quantity`.`PQ_ticket_number`
+           	OUTER JOIN  `Part` ON `Part_Quantity`.`PQ_part_ID` = `Part`.`part_Id`
+            GROUP BY `Invoice`.`invoice_number`,`Ticket`.`ticket_number`,`Ticket`.`ticket_labor`;
+        WHERE Ticket_number = Invoice_ticket_number;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+    	ROLLBACK;
+    	RESIGNAL
+    END;
+    SET Payment_list = COALESCE(Payment_list,'');
+    START TRANSACTION;
+    OPEN cur_asign; 
+    procees_transation_loop : LOOP
+        FETCH cur_invoice INTO v_invoice
+        IF v_done=0 THEN
+            SET v_total_cost = v_labor +  v_Parts_cost*v_Parts_quantity 
+            v_balance = v_total_coast - v_cus_payemtnt
+    CLose cur_assign;
+    END IF;
+    UPDATE Payament
+    SET 
+
+
+
