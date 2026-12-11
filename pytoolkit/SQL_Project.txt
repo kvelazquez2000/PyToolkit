@@ -233,6 +233,58 @@ INSERT INTO `Invoice`(`invoice_number`, `invoice_date`, `invoice_customer_ID`, `
 INSERT INTO `Payment`(`pay_number`, `pay_date`, `pay_invoice_number`, `pay_customer_ID`, `pay_ticket_number`, `pay_method`, `pay_amount`) VALUES (11, '2026-03-17',9,1,9, 'Cash',84.99),( 10, '2026-03-16',8,8,8, 'Credit Card',184.00),(9, '2026-03-14',7,7,7, 'Credit Card',150.00),(8, '2026-03-13',6,6,6, 'Cash',73.99),(7, '2026-03-12',5,5,5, 'Check',224.00),(6, '2026-03-11',4,4,4, 'Credit Card',79.99),(5, '2026-03-10',4,4,4, 'Credit Card',50.00),(4, '2026-03-08',3,3,3, 'Debit Card',45.00),(3,	'2026-03-08',2,2,2, 'Debit Card',50.00),(2, '2026-03-07',2,2,2, 'Cash',100.00),(1, '2026-03-05',1,1,1,	'Credit Card', 200.00) 
 INSERT INTO `Part_Quantity`(`PQ_ticket_number`, `PQ_part_ID`, `qty_on_tickets`) VALUES (1,1,1),(2,
 2,1),(4,4,1),(5,5,1),(6,7,1),(6,9,1),(7,3,2),(8,10,1),(8,2,1),(9,6,1),(10,8,1)
+SELECT 
+`Employee`.`employee_fname`, `Employee`.`employee_lname`, `Device`.`device_intake_condition`, `Ticket`.`ticket_issue`, `Part_Quantity`.`qty_on_tickets`
+FROM `Employee`
+
+INNER JOIN `Ticket` ON `Employee`.`employee_ID` = `Ticket`.`ticket_employee_ID`  
+LEFT OUTER JOIN `Part_Quantity` ON  `Ticket`.`ticket_number` = `Part_Quantity`.`PQ_ticket_number`
+LEFT OUTER JOIN `Device` ON `Ticket`.`ticket_device_ID` = `Device`.`device_ID`
+ WHERE `Employee`.`employee_role` = 'Technician';
+
+SELECT 
+`Customer`.`customer_fname`, `Customer`.`customer_lname`, `Device`.`device_names`, `Part`.`part_name`, `Ticket`.`ticket_labor`, `Invoice`.`invoice_total`
+FROM `Invoice`
+INNER JOIN `Customer` ON `Invoice`.`invoice_customer_ID` = `Customer`.`customer_ID`
+INNER JOIN `Device` ON `Invoice`.`invoice_device_ID` = `Device`.`device_ID`
+INNER JOIN `Ticket` ON `Invoice`.`invoice_ticket_number` = `Ticket`.`ticket_number`
+LEFT OUTER JOIN `Part_Quantity` ON `Ticket`.ticket_number = `Part_Quantity`.`PQ_ticket_number`
+LEFT OUTER JOIN `Part` ON `Part_Quantity`.`PQ_part_ID` = `Part`.`part_Id`
+
+SELECT `Payment`.`pay_amount`,`invoice_balance`
+FROM `Payment`
+INNER JOIN `Invoice` ON `Payment`.`pay_invoice_number` = `Invoice`.`invoice_number`
+
+CREATE PROCEDURE CREATE_payment_list(
+    INOUT payment_list TEXT
+)
+BEGIN
+
+DECLARE done v_total_cost FLOAT DEFAULT 0;
+DECLARE done v_labor_charge FLOAT DEFAULT 0;
+DECLARE done v_Parts_cost FLOAT DEFAULT 0;
+DECLARE done v_Parts_quantity INT DEFAULT 0;
+DECLARE done v_labor_charge FLOAT DEFAULT 0;
+
+DECLARE cur_assign CURSOR FOR
+	SELECT ticket_labor
+    FROM Ticket
+    WHERE Ticket_number = Invoice_ticket_number;
+DECLARE EXIT HANDLER FOR SQLEXCEPTION
+BEGIN
+ROLLBACK;
+END IF;
+
+START TRANSACTION;
+OPEN cur_asign; 
+procees_transation_loop : LOOP
+	FETCH cur_asign INTO v_labor_charge;
+    IF v_done=0 THEN
+    	SET v_total_cost = v_labor*
+
+
+
+
 
 
 
