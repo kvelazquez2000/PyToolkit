@@ -405,6 +405,7 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.gold_bars = 0
             self.score = 0
             self.counted_death = False
+            self.removed = False
             animation_types = ['idle', 'walk', 'jump', 'death', 'attack', 'crouch', 'stab']
             for animation in animation_types:
                 temp_list = []
@@ -430,10 +431,6 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
             self.vision = pygame.Rect(0, 0 , 300, 100)
          
 
-
-
-  
-
         def update_animation(self):
             cooldowns = { 0:100, 1:100, 2:100, 3:180, 4:180}
             ANIMATION_COOLDOWN = cooldowns.get(self.action, 100)
@@ -446,13 +443,12 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
                     self.frame_index = len(self.animation_list[self.action]) -1
                 else:
                     self.frame_index = 0
-
+         
             if self.action == 3 and not self.alive and self.respawn_time is None and self.is_on_last_frame():
+                self.removed = True
                 self.kill()
-            
 
-    
-
+       
         def update_action(self, new_action):
             if new_action != self.action:
                 self.action = new_action
@@ -806,12 +802,16 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
 
 
         def draw(self):
+            if self.removed:
+                return
             screen.blit(pygame.transform.flip(self.image, self.flip, False), self.rect)
             pygame.draw.rect(screen, blue, self.rect, 1) 
             pygame.draw.rect(screen, green, self.hitbox, 1)
             if self.stab or self.is_swing_box_ready(delay_ms=200):
                 pygame.draw.rect(screen, red, self.attack_hitbox, 1)
-
+            if self.removed:
+                return
+           
     item_box = ItemBox('health', 100, 0, 3)
     item_box_group.add(item_box)
     item_box = ItemBox('ammo', 500, 0, 3)
@@ -855,14 +855,16 @@ def run_game(hours=0, minutes=0, seconds=0, milliseconds=0):
         draw_text(f'bomb: {player.bomb}', hud_font, white, 100, 200)
         draw_text(f'lives: {player.lives}', hud_font, white, 100, 250)
         draw_text(f'score: {player.score}', hud_font, white, 100, 300)
-        player.update()
-        if player.alive or not player.is_on_last_frame():
+      
+    
+        if not player.removed:
             player.update()
         for enemy in enemy_group:
             enemy.ai()
             enemy.update()
-        if player.alive and player.respawn_time is None:
+        if not player.removed:
             player.update()
+        if player.alive and player.respawn_time is None:
             if shoot:
                 player.shoot()
             elif bomb and bomb_thrown == False and player.bomb > 0:
